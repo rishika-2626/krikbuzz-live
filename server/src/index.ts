@@ -31,8 +31,11 @@ import {
 import {
   parseSince,
 } from "./utils/sequence.js";
-
-import { getMatchSnapshot } from "./services/match.service.js";
+import {
+  initializeLiveState,
+  applyCommittedBall,
+  clearLiveState,
+} from "./services/live-state.service.js";
 import type { LiveBallEvent } from "./types/live.types.js";
 
 import { startHeartbeat } from "./realtime/heartbeat.js";
@@ -172,25 +175,23 @@ async function main(): Promise<void> {
   console.log(
     `Demo match ready: ${seed.deliveries} scripted deliveries`
   );
+  await initializeLiveState("demo");
 
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
 
-    startSimulator(async (ball, timing) => {
+   startSimulator(async (ball, timing) => {
   let liveEvent: LiveBallEvent | null = null;
 
   const snapshotStarted = performance.now();
 
   try {
-    const snapshot = await getMatchSnapshot(
-      ball.matchId
-    );
+    const snapshot = await applyCommittedBall(ball);
 
-    if (!snapshot) {
-      throw new Error("Match snapshot not found");
-    }
-
-    if (snapshot.lastSeq !== ball.seq) {
+    if (
+      snapshot.lastSeq !== ball.seq ||
+      snapshot.cycle !== ball.cycle
+    ) {
       throw new Error(
         "Ball and snapshot sequence mismatch"
       );
@@ -205,6 +206,10 @@ async function main(): Promise<void> {
       `[Snapshot] Failed for seq=${ball.seq}:`,
       error
     );
+
+    // Invalidate the cache so the next delivery
+    // reconstructs state from PostgreSQL.
+    clearLiveState(ball.matchId);
   }
 
   const snapshotMs =
@@ -214,22 +219,22 @@ async function main(): Promise<void> {
   const broadcastStarted = performance.now();
 
   const eventTiming = {
-  tickStartedAt: timing.tickStartedAt,
-  committedAt: timing.committedAt,
-  sendStartedAt,
-};
+    tickStartedAt: timing.tickStartedAt,
+    committedAt: timing.committedAt,
+    sendStartedAt,
+  };
 
-if (liveEvent) {
-  broadcastBall({
-    ...liveEvent,
-    timing: eventTiming,
-  });
-} else {
-  broadcastBall({
-    ...ball,
-    timing: eventTiming,
-  });
-}
+  if (liveEvent) {
+    broadcastBall({
+      ...liveEvent,
+      timing: eventTiming,
+    });
+  } else {
+    broadcastBall({
+      ...ball,
+      timing: eventTiming,
+    });
+  }
 
   const broadcastMs =
     performance.now() - broadcastStarted;
@@ -249,8 +254,12 @@ if (liveEvent) {
       transactionMs: Number(
         timing.transactionMs.toFixed(2)
       ),
-      snapshotMs: Number(snapshotMs.toFixed(2)),
-      broadcastMs: Number(broadcastMs.toFixed(2)),
+      snapshotMs: Number(
+        snapshotMs.toFixed(2)
+      ),
+      broadcastMs: Number(
+        broadcastMs.toFixed(2)
+      ),
       totalProcessingMs: Number(
         (
           timing.transactionMs +
@@ -279,6 +288,8 @@ async function shutdown(): Promise<void> {
   stopHeartbeat();
 
   await stopSimulator();
+
+  clearLiveState();
 
   for (const socket of wss.clients) {
     socket.terminate();
