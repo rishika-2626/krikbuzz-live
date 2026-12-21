@@ -1,7 +1,9 @@
+
 import { useEffect, useState } from "react";
 
 import { fetchMatch } from "../services/match.service";
 import { createMatchSocketUrl } from "../utils/websocket";
+import { applyMatchUpdate } from "../utils/match-update";
 
 import type {
   MatchSnapshot,
@@ -10,6 +12,7 @@ import type {
 
 const INACTIVITY_TIMEOUT_MS = 15_000;
 const WATCHDOG_INTERVAL_MS = 5_000;
+const MAX_PENDING_UPDATES = 500;
 
 export type ConnectionStatus =
   | "connecting"
@@ -36,12 +39,17 @@ export function useLiveMatch(matchId: string) {
     let lastMessageAt = Date.now();
 
     let lastSeq = 0;
-    let snapshotSeq = 0;
+
+    let currentSnapshot: MatchSnapshot | null =
+      null;
+
     let reconnectAttempts = 0;
     let initialAttempts = 0;
 
     let refreshing = false;
-    let refreshRequested = false;
+
+    const pendingUpdates =
+      new Map<number, LiveBallEvent>();
 
     let reconnectTimer:
       | ReturnType<typeof setTimeout>
@@ -51,43 +59,138 @@ export function useLiveMatch(matchId: string) {
       | ReturnType<typeof setTimeout>
       | undefined;
 
+    let refreshRetryTimer:
+      | ReturnType<typeof setTimeout>
+      | undefined;
+
     const controller = new AbortController();
 
-    // Apply snapshots without overwriting newer state.
-    function applySnapshot(snapshot: MatchSnapshot) {
+    // --------------------------------------------------
+    // Publish authoritative state
+    // --------------------------------------------------
+
+    function publishSnapshot(
+      snapshot: MatchSnapshot
+    ) {
       if (!active) return;
 
-      if (snapshot.lastSeq >= snapshotSeq) {
-        snapshotSeq = snapshot.lastSeq;
-        setMatch(snapshot);
-        setError(null);
+      if (snapshot.id !== matchId) {
+        throw new Error("Invalid snapshot identity");
+      }
+
+      if (
+        currentSnapshot &&
+        snapshot.lastSeq < currentSnapshot.lastSeq
+      ) {
+        return;
+      }
+
+      currentSnapshot = snapshot;
+
+      setMatch(snapshot);
+      setError(null);
+    }
+
+    // --------------------------------------------------
+    // Apply buffered consecutive updates
+    // --------------------------------------------------
+
+    function drainPendingUpdates() {
+      if (!currentSnapshot) return;
+
+      // Remove events already included in the
+      // authoritative snapshot.
+      for (const seq of pendingUpdates.keys()) {
+        if (seq <= currentSnapshot.lastSeq) {
+          pendingUpdates.delete(seq);
+        }
+      }
+
+      let nextSnapshot = currentSnapshot;
+
+      while (true) {
+        const nextSeq = nextSnapshot.lastSeq + 1;
+
+        const nextEvent =
+          pendingUpdates.get(nextSeq);
+
+        if (!nextEvent) {
+          break;
+        }
+
+        nextSnapshot = applyMatchUpdate(
+          nextSnapshot,
+          nextEvent
+        );
+
+        pendingUpdates.delete(nextSeq);
+      }
+
+      if (nextSnapshot !== currentSnapshot) {
+        publishSnapshot(nextSnapshot);
       }
     }
 
-    // Synchronize when replay finishes or a live
-    // delivery arrives without a snapshot.
-    async function refreshSnapshot() {
-      refreshRequested = true;
+    // --------------------------------------------------
+    // Determine whether recovery is needed
+    // --------------------------------------------------
 
-      if (refreshing || !active) {
+    function needsRecovery(): boolean {
+      return (
+        !currentSnapshot ||
+        currentSnapshot.lastSeq < lastSeq
+      );
+    }
+
+    // --------------------------------------------------
+    // Schedule snapshot recovery retry
+    // --------------------------------------------------
+
+    function scheduleRefreshRetry() {
+      if (
+        !active ||
+        refreshRetryTimer !== undefined
+      ) {
+        return;
+      }
+
+      refreshRetryTimer = setTimeout(() => {
+        refreshRetryTimer = undefined;
+
+        if (needsRecovery()) {
+          void refreshSnapshot();
+        }
+      }, 2000);
+    }
+
+    // --------------------------------------------------
+    // Recover authoritative state from REST
+    // --------------------------------------------------
+
+    async function refreshSnapshot() {
+      if (!active || refreshing) {
         return;
       }
 
       refreshing = true;
 
       try {
-        while (refreshRequested && active) {
-          refreshRequested = false;
+        const snapshot = await fetchMatch(
+          matchId,
+          controller.signal
+        );
 
-          const snapshot = await fetchMatch(
-            matchId,
-            controller.signal
-          );
+        if (!active) return;
 
-          applySnapshot(snapshot);
-        }
+        publishSnapshot(snapshot);
+
+        // Apply any newer updates received while
+        // the HTTP request was in flight.
+        drainPendingUpdates();
       } catch (err: unknown) {
         if (!active) return;
+
+        pendingUpdates.clear();
 
         setError(
           err instanceof Error
@@ -96,12 +199,71 @@ export function useLiveMatch(matchId: string) {
         );
       } finally {
         refreshing = false;
+
+        // Another delivery may have arrived
+        // during recovery without a usable delta.
+        if (active && needsRecovery()) {
+          scheduleRefreshRetry();
+        }
       }
     }
 
-    // Reconnect using exponential backoff.
+    // --------------------------------------------------
+    // Process a compact live update
+    // --------------------------------------------------
+
+    function processLiveUpdate(
+      event: LiveBallEvent
+    ) {
+      if (
+        currentSnapshot &&
+        event.seq <= currentSnapshot.lastSeq
+      ) {
+        return;
+      }
+
+      pendingUpdates.set(event.seq, event);
+
+      // Prevent unbounded memory growth if REST
+      // recovery remains unavailable.
+      if (
+        pendingUpdates.size >
+        MAX_PENDING_UPDATES
+      ) {
+        pendingUpdates.clear();
+
+        void refreshSnapshot();
+        return;
+      }
+
+      try {
+        drainPendingUpdates();
+      } catch (err: unknown) {
+        console.warn(
+          "Failed to apply compact update:",
+          err
+        );
+
+        pendingUpdates.clear();
+
+        void refreshSnapshot();
+        return;
+      }
+
+      if (needsRecovery()) {
+        void refreshSnapshot();
+      }
+    }
+
+    // --------------------------------------------------
+    // Reconnect using exponential backoff
+    // --------------------------------------------------
+
     function scheduleReconnect() {
-      if (!active || reconnectTimer !== undefined) {
+      if (
+        !active ||
+        reconnectTimer !== undefined
+      ) {
         return;
       }
 
@@ -116,12 +278,15 @@ export function useLiveMatch(matchId: string) {
 
       reconnectTimer = setTimeout(() => {
         reconnectTimer = undefined;
+
         connect();
       }, delay);
     }
 
-    // Establish a WebSocket connection using the
-    // last successfully received sequence number.
+    // --------------------------------------------------
+    // Establish WebSocket connection
+    // --------------------------------------------------
+
     function connect() {
       if (!active) return;
 
@@ -148,20 +313,21 @@ export function useLiveMatch(matchId: string) {
         try {
           const message = JSON.parse(event.data);
 
-          // Connection accepted, but replay may
-          // still be in progress.
           if (message.type === "connected") {
             return;
           }
 
-          // Historical replay and buffered events
-          // have been delivered.
+          // Historical replay has completed.
           if (message.type === "replay_complete") {
             if (
               message.matchId !== matchId ||
               message.lastSeq !== lastSeq
             ) {
-              ws.close(4003, "Replay sequence mismatch");
+              ws.close(
+                4003,
+                "Replay sequence mismatch"
+              );
+
               return;
             }
 
@@ -170,9 +336,7 @@ export function useLiveMatch(matchId: string) {
 
             setConnectionStatus("connected");
 
-            // Synchronize only if our displayed
-            // snapshot is behind the replay cursor.
-            if (snapshotSeq < lastSeq) {
+            if (needsRecovery()) {
               void refreshSnapshot();
             }
 
@@ -189,14 +353,18 @@ export function useLiveMatch(matchId: string) {
 
           const seq = ball.seq;
 
-          // Validate the incoming delivery.
+          // Validate delivery identity.
           if (
             ball.matchId !== matchId ||
             typeof seq !== "number" ||
             !Number.isSafeInteger(seq) ||
             seq < 1
           ) {
-            ws.close(4002, "Invalid ball event");
+            ws.close(
+              4002,
+              "Invalid ball event"
+            );
+
             return;
           }
 
@@ -205,36 +373,48 @@ export function useLiveMatch(matchId: string) {
             return;
           }
 
-          // Never silently skip a missing delivery.
+          // Never silently skip deliveries.
           if (seq !== lastSeq + 1) {
             ws.close(4003, "Sequence gap");
             return;
           }
 
-          if (ball.snapshot !== undefined) {
-            // Validate snapshot consistency.
+          // Validate compact update metadata.
+          if (ball.update !== undefined) {
             if (
-              !ball.snapshot ||
-              ball.snapshot.id !== matchId ||
-              ball.snapshot.lastSeq !== seq ||
-              ball.snapshot.cycle !== ball.cycle
+              !ball.update ||
+              ball.update.id !== matchId ||
+              ball.update.lastSeq !== seq ||
+              ball.update.cycle !== ball.cycle
             ) {
-              ws.close(4002, "Invalid snapshot");
+              ws.close(
+                4002,
+                "Invalid match update"
+              );
+
               return;
             }
+          }
 
-            // Normal live update: no HTTP request.
-            applySnapshot(ball.snapshot);
+          // Advance the received cursor before
+          // processing the displayed state.
+          lastSeq = seq;
+
+          if (ball.update !== undefined) {
+            processLiveUpdate(
+              ball as LiveBallEvent
+            );
           } else if (
             replayComplete &&
-            seq > snapshotSeq
+            needsRecovery()
           ) {
-            // A live delivery arrived without its
-            // snapshot. Recover using the REST API.
+            // A live delivery arrived without
+            // its compact update.
             void refreshSnapshot();
           }
 
-          lastSeq = seq;
+          // Historical deliveries without updates
+          // are synchronized after replay_complete.
         } catch {
           ws.close(4002, "Invalid message");
         }
@@ -250,12 +430,15 @@ export function useLiveMatch(matchId: string) {
         if (!active || socket !== ws) return;
 
         socket = null;
+
         scheduleReconnect();
       };
     }
 
-    // Fetch the initial snapshot, with automatic
-    // retries if the backend is unavailable.
+    // --------------------------------------------------
+    // Fetch initial authoritative snapshot
+    // --------------------------------------------------
+
     async function initialize() {
       if (!active) return;
 
@@ -267,7 +450,7 @@ export function useLiveMatch(matchId: string) {
 
         if (!active) return;
 
-        applySnapshot(snapshot);
+        publishSnapshot(snapshot);
 
         lastSeq = snapshot.lastSeq;
         initialAttempts = 0;
@@ -302,8 +485,10 @@ export function useLiveMatch(matchId: string) {
       }
     }
 
-    // Detect silent WebSocket failures.
-    // Created once per effect, not once per retry.
+    // --------------------------------------------------
+    // Detect silent WebSocket failures
+    // --------------------------------------------------
+
     const watchdogTimer = setInterval(() => {
       if (!active || !socket) {
         return;
@@ -319,29 +504,34 @@ export function useLiveMatch(matchId: string) {
       const inactiveFor =
         Date.now() - lastMessageAt;
 
-      if (inactiveFor >= INACTIVITY_TIMEOUT_MS) {
+      if (
+        inactiveFor >= INACTIVITY_TIMEOUT_MS
+      ) {
         console.warn(
           `WebSocket inactive for ${inactiveFor}ms. Reconnecting...`
         );
 
         setConnectionStatus("reconnecting");
 
-        // Detach the stale socket so its callbacks
-        // cannot interfere with the new connection.
         const staleSocket = socket;
+
         socket = null;
 
-        staleSocket.close(4004, "Connection inactive");
+        staleSocket.close(
+          4004,
+          "Connection inactive"
+        );
 
         scheduleReconnect();
       }
     }, WATCHDOG_INTERVAL_MS);
 
-    // Start the initial connection process.
     void initialize();
 
-    // Clean up requests, timers and sockets when
-    // the component unmounts.
+    // --------------------------------------------------
+    // Cleanup
+    // --------------------------------------------------
+
     return () => {
       active = false;
 
@@ -349,12 +539,18 @@ export function useLiveMatch(matchId: string) {
 
       controller.abort();
 
+      pendingUpdates.clear();
+
       if (reconnectTimer !== undefined) {
         clearTimeout(reconnectTimer);
       }
 
       if (initialRetryTimer !== undefined) {
         clearTimeout(initialRetryTimer);
+      }
+
+      if (refreshRetryTimer !== undefined) {
+        clearTimeout(refreshRetryTimer);
       }
 
       if (socket) {

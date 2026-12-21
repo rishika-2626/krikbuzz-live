@@ -112,3 +112,39 @@ delivery within the required one-second threshold.
   measurements in remote environments.
 - Sustained high concurrency and simultaneous
   reconnection storms require additional testing.
+
+  ### In-memory snapshot optimization
+
+The initial implementation reconstructed the match
+snapshot from PostgreSQL after every committed delivery.
+
+The optimized implementation maintains a bounded,
+recoverable in-memory representation of the current
+match cycle. PostgreSQL remains the authoritative
+source of truth.
+
+The cache is initialized from persistent state on
+startup, updated only after successful transactions,
+reset on cycle transitions, and rebuilt when sequence
+inconsistencies are detected.
+
+Production benchmark:
+- Concurrent WebSocket clients: 50
+- Duration: 60 seconds
+- Expected and received deliveries: 1,500
+- Missing deliveries: 0
+- Duplicate deliveries: 0
+- Unexpected disconnects: 0
+- Average snapshot preparation: 171.87 ms -> 0.27 ms
+- Average E2E latency: 639.69 ms -> 468.46 ms
+- P95 E2E latency: 945 ms -> 757 ms
+- Deliveries below 1s E2E: 97.47%
+- Deliveries below 1s post-commit: 98.60%
+
+The optimization eliminated 99.84% of snapshot
+preparation latency while maintaining delivery
+reliability.
+
+Intermittent transport delays remain. The strict
+all-deliveries-under-one-second benchmark has not
+yet passed.

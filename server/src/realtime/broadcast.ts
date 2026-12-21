@@ -1,11 +1,22 @@
+
 import WebSocket from "ws";
 
 import type { BallEvent } from "../types/ball.types.js";
 
+// --------------------------------------------------
+// Serialized delivery
+// --------------------------------------------------
+
+interface SerializedBall {
+  seq: number;
+  payload: string;
+  byteLength: number;
+}
+
 interface Subscriber {
   socket: WebSocket;
   replaying: boolean;
-  buffer: BallEvent[];
+  buffer: SerializedBall[];
   lastSentSeq: number;
 }
 
@@ -16,6 +27,26 @@ const subscribers = new Map<
 
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 const MAX_REPLAY_BUFFER = 1000;
+
+// --------------------------------------------------
+// Serialize a delivery once
+// --------------------------------------------------
+
+function serializeBall(
+  ball: BallEvent
+): SerializedBall {
+  const payload = JSON.stringify(ball);
+
+  return {
+    seq: ball.seq,
+    payload,
+    byteLength: Buffer.byteLength(payload, "utf8"),
+  };
+}
+
+// --------------------------------------------------
+// Subscriber management
+// --------------------------------------------------
 
 export function subscribe(
   matchId: string,
@@ -54,9 +85,13 @@ export function unsubscribe(
   }
 }
 
+// --------------------------------------------------
+// Send an already serialized delivery
+// --------------------------------------------------
+
 function sendBall(
   subscriber: Subscriber,
-  ball: BallEvent
+  ball: SerializedBall
 ): boolean {
   const { socket } = subscriber;
 
@@ -75,13 +110,18 @@ function sendBall(
     return false;
   }
 
-  if (socket.bufferedAmount > MAX_BUFFERED_BYTES) {
+  // Check projected outgoing buffer size,
+  // including the payload about to be sent.
+  if (
+    socket.bufferedAmount + ball.byteLength >
+    MAX_BUFFERED_BYTES
+  ) {
     socket.terminate();
     return false;
   }
 
   try {
-    socket.send(JSON.stringify(ball), (error) => {
+    socket.send(ball.payload, (error) => {
       if (error) {
         socket.terminate();
       }
@@ -96,41 +136,67 @@ function sendBall(
   }
 }
 
+// --------------------------------------------------
+// Broadcast a live delivery
+// --------------------------------------------------
+
 export function broadcastBall(
   ball: BallEvent
 ): void {
   const clients = subscribers.get(ball.matchId);
 
-  if (!clients) {
+  if (!clients || clients.size === 0) {
     return;
   }
+
+  // Serialize once, regardless of subscriber count.
+  const serialized = serializeBall(ball);
 
   for (const subscriber of clients.values()) {
     if (
       subscriber.socket.readyState !== WebSocket.OPEN
     ) {
-      unsubscribe(ball.matchId, subscriber.socket);
+      unsubscribe(
+        ball.matchId,
+        subscriber.socket
+      );
+
       continue;
     }
 
     if (subscriber.replaying) {
       if (
-        subscriber.buffer.length >= MAX_REPLAY_BUFFER
+        subscriber.buffer.length >=
+        MAX_REPLAY_BUFFER
       ) {
         subscriber.socket.terminate();
-        unsubscribe(ball.matchId, subscriber.socket);
+
+        unsubscribe(
+          ball.matchId,
+          subscriber.socket
+        );
+
         continue;
       }
 
-      subscriber.buffer.push(ball);
+      // Reuse the same serialized object.
+      subscriber.buffer.push(serialized);
+
       continue;
     }
 
-    if (!sendBall(subscriber, ball)) {
-      unsubscribe(ball.matchId, subscriber.socket);
+    if (!sendBall(subscriber, serialized)) {
+      unsubscribe(
+        ball.matchId,
+        subscriber.socket
+      );
     }
   }
 }
+
+// --------------------------------------------------
+// Complete historical replay
+// --------------------------------------------------
 
 export function finishReplay(
   matchId: string,
@@ -146,14 +212,21 @@ export function finishReplay(
 
   // Send historical events first.
   for (const ball of historicalBalls) {
-    if (!sendBall(subscriber, ball)) {
+    if (
+      !sendBall(
+        subscriber,
+        serializeBall(ball)
+      )
+    ) {
       unsubscribe(matchId, socket);
       return;
     }
   }
 
-  // Sort and flush events received during replay.
-  subscriber.buffer.sort((a, b) => a.seq - b.seq);
+  // Sort and flush buffered live events.
+  subscriber.buffer.sort(
+    (a, b) => a.seq - b.seq
+  );
 
   for (const ball of subscriber.buffer) {
     if (!sendBall(subscriber, ball)) {
@@ -190,11 +263,19 @@ export function finishReplay(
   }
 }
 
+// --------------------------------------------------
+// Subscriber count
+// --------------------------------------------------
+
 export function getSubscriberCount(
   matchId: string
 ): number {
   return subscribers.get(matchId)?.size ?? 0;
 }
+
+// --------------------------------------------------
+// Send bounded historical replay batches
+// --------------------------------------------------
 
 export async function sendReplayBatch(
   matchId: string,
@@ -213,10 +294,12 @@ export async function sendReplayBatch(
       return false;
     }
 
-    // Allow the socket's outgoing buffer to drain.
+    // Allow the outgoing buffer to drain.
     const deadline = Date.now() + 10000;
 
-    while (socket.bufferedAmount > 256 * 1024) {
+    while (
+      socket.bufferedAmount > 256 * 1024
+    ) {
       if (
         socket.readyState !== WebSocket.OPEN ||
         Date.now() >= deadline
@@ -230,7 +313,12 @@ export async function sendReplayBatch(
       });
     }
 
-    if (!sendBall(subscriber, ball)) {
+    if (
+      !sendBall(
+        subscriber,
+        serializeBall(ball)
+      )
+    ) {
       return false;
     }
   }

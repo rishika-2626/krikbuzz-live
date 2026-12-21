@@ -42,6 +42,11 @@ import { startHeartbeat } from "./realtime/heartbeat.js";
 
 import { performance } from "node:perf_hooks";
 
+import { buildMatchUpdate } from "./utils/match-update.js";
+
+import type {
+  MatchSnapshot,
+} from "./types/match.types.js";
 
 const PORT = Number(process.env.PORT) || 5001;
 
@@ -175,12 +180,14 @@ async function main(): Promise<void> {
   console.log(
     `Demo match ready: ${seed.deliveries} scripted deliveries`
   );
+  let previousSnapshot: MatchSnapshot | null =
   await initializeLiveState("demo");
 
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
 
-   startSimulator(async (ball, timing) => {
+   
+startSimulator(async (ball, timing) => {
   let liveEvent: LiveBallEvent | null = null;
 
   const snapshotStarted = performance.now();
@@ -197,19 +204,28 @@ async function main(): Promise<void> {
       );
     }
 
+    const update = buildMatchUpdate(
+      previousSnapshot,
+      snapshot
+    );
+
     liveEvent = {
       ...ball,
-      snapshot,
+      update,
     };
+
+    previousSnapshot = snapshot;
   } catch (error) {
     console.error(
       `[Snapshot] Failed for seq=${ball.seq}:`,
       error
     );
 
-    // Invalidate the cache so the next delivery
-    // reconstructs state from PostgreSQL.
     clearLiveState(ball.matchId);
+
+    // The next successful update must not depend
+    // on a potentially inconsistent previous state.
+    previousSnapshot = null;
   }
 
   const snapshotMs =
@@ -251,15 +267,19 @@ async function main(): Promise<void> {
       committedAt: timing.committedAt,
       sendStartedAt,
       sendCompletedAt,
+
       transactionMs: Number(
         timing.transactionMs.toFixed(2)
       ),
+
       snapshotMs: Number(
         snapshotMs.toFixed(2)
       ),
+
       broadcastMs: Number(
         broadcastMs.toFixed(2)
       ),
+
       totalProcessingMs: Number(
         (
           timing.transactionMs +
@@ -267,10 +287,12 @@ async function main(): Promise<void> {
           broadcastMs
         ).toFixed(2)
       ),
-      snapshotIncluded: liveEvent !== null,
+
+      updateIncluded: liveEvent !== null,
     })
   );
 });
+
   });
 }
 

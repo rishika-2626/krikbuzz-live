@@ -136,6 +136,34 @@ export interface MatchSummary {
   result: MatchResult | null;
 }
 
+
+export interface PlayerStatsUpdate {
+  batting: BattingStats[];
+  bowling: BowlingStats[];
+}
+
+export interface InningsUpdate {
+  innings: Innings;
+  score: Scorecard;
+  isComplete: boolean;
+  players: PlayerStatsUpdate;
+}
+
+export interface MatchUpdate {
+  id: string;
+
+  cycle: number;
+  lastSeq: number;
+
+  status: "LIVE" | "COMPLETED";
+  currentInnings: Innings;
+
+  innings: InningsUpdate[];
+
+  chase: ChaseStatus | null;
+  result: MatchResult | null;
+}
+
 export interface LiveBallEvent extends BallEvent {
-  snapshot: MatchSnapshot;
+  update: MatchUpdate;
 }
