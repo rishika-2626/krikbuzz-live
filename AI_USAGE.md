@@ -67,3 +67,20 @@ Known trade-offs:
 - API types are maintained separately in frontend and backend.
 - Silent WebSocket disconnections require heartbeat detection.
 - Formal 50-client performance testing remains pending.
+
+
+### Live scoreboard optimization
+
+- Extended live WebSocket events with authoritative match snapshots.
+- Reused the existing server-side scoring and player statistics logic.
+- Eliminated per-delivery frontend REST requests.
+- Preserved historical replay compatibility and sequence validation.
+- Added protection against stale snapshot responses.
+- Verified using Chrome DevTools that the scoreboard
+  continues updating without additional Fetch/XHR requests.
+
+Trade-offs:
+- Larger WebSocket payloads due to complete snapshots.
+- One server-side snapshot calculation per delivery.
+- Heartbeat detection and snapshot failure recovery remain pending.
+- Performance with 50 concurrent clients is yet to be measured.

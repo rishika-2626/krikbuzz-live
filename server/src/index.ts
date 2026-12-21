@@ -34,6 +34,10 @@ import {
 
 import { getMatchSnapshot } from "./services/match.service.js";
 import type { LiveBallEvent } from "./types/live.types.js";
+
+import { startHeartbeat } from "./realtime/heartbeat.js";
+
+
 const PORT = Number(process.env.PORT) || 5001;
 
 const server = createServer(app);
@@ -43,6 +47,7 @@ const wss = new WebSocketServer({
   path: "/ws",
   maxPayload: 16 * 1024,
 });
+const stopHeartbeat = startHeartbeat(wss);
 
 wss.on("connection", async (socket, request) => {
   const url = new URL(
@@ -170,22 +175,39 @@ async function main(): Promise<void> {
     console.log(`Server running on port ${PORT}`);
 
     startSimulator(async (ball) => {
-  const snapshot = await getMatchSnapshot(ball.matchId);
+  let liveEvent: LiveBallEvent | null = null;
 
-  if (!snapshot) {
-    throw new Error("Match snapshot not found");
+  try {
+    const snapshot = await getMatchSnapshot(
+      ball.matchId
+    );
+
+    if (!snapshot) {
+      throw new Error("Match snapshot not found");
+    }
+
+    if (snapshot.lastSeq !== ball.seq) {
+      throw new Error(
+        "Ball and snapshot sequence mismatch"
+      );
+    }
+
+    liveEvent = {
+      ...ball,
+      snapshot,
+    };
+  } catch (error) {
+    console.error(
+      `[Snapshot] Failed for seq=${ball.seq}:`,
+      error
+    );
   }
 
-  if (snapshot.lastSeq !== ball.seq) {
-    throw new Error("Ball and snapshot sequence mismatch");
+  if (liveEvent) {
+    broadcastBall(liveEvent);
+  } else {
+    broadcastBall(ball);
   }
-
-  const liveEvent: LiveBallEvent = {
-    ...ball,
-    snapshot,
-  };
-
-  broadcastBall(liveEvent);
 
   console.log(
     `[Ball] seq=${ball.seq} ` +
@@ -208,6 +230,8 @@ async function shutdown(): Promise<void> {
   shuttingDown = true;
 
   console.log("Shutting down server...");
+
+  stopHeartbeat();
 
   await stopSimulator();
 

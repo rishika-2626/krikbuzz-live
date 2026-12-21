@@ -1,12 +1,11 @@
 import WebSocket from "ws";
 
 import type { BallEvent } from "../types/ball.types.js";
-import type { LiveBallEvent } from "../types/live.types.js";
 
 interface Subscriber {
   socket: WebSocket;
   replaying: boolean;
-  buffer: LiveBallEvent[];
+  buffer: BallEvent[];
   lastSentSeq: number;
 }
 
@@ -98,7 +97,7 @@ function sendBall(
 }
 
 export function broadcastBall(
-  ball: LiveBallEvent
+  ball: BallEvent
 ): void {
   const clients = subscribers.get(ball.matchId);
 
@@ -164,7 +163,31 @@ export function finishReplay(
   }
 
   subscriber.buffer = [];
-  subscriber.replaying = false;
+
+  if (socket.readyState !== WebSocket.OPEN) {
+    unsubscribe(matchId, socket);
+    return;
+  }
+
+  try {
+    socket.send(
+      JSON.stringify({
+        type: "replay_complete",
+        matchId,
+        lastSeq: subscriber.lastSentSeq,
+      }),
+      (error) => {
+        if (error) {
+          socket.terminate();
+        }
+      }
+    );
+
+    subscriber.replaying = false;
+  } catch {
+    unsubscribe(matchId, socket);
+    socket.terminate();
+  }
 }
 
 export function getSubscriberCount(
