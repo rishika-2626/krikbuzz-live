@@ -1,0 +1,16 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm ci --prefix client --include=dev && npm ci --prefix server --include=dev",
+    "build": "npm run build --prefix client && npm run build --prefix server",
+    "start": "npm start --prefix server",
+    "test": "npm test --prefix server",
+    "test:load": "npm run test:load --prefix server",
+    "db:migrate": "npm run db:migrate --prefix server"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

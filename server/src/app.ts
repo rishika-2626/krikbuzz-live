@@ -3,6 +3,9 @@ import cors from "cors";
 import helmet from "helmet";
 import authRoutes from "./routes/auth.routes.js";
 import matchRoutes from "./routes/match.routes.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 
 const app = express();
 
@@ -23,5 +26,38 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+
+// Serve the compiled React application in production.
+if (process.env.NODE_ENV === "production") {
+  const currentDir = path.dirname(
+    fileURLToPath(import.meta.url)
+  );
+
+  const clientDistPath = path.resolve(
+    currentDir,
+    "../../client/dist"
+  );
+
+  // Serve frontend assets.
+  app.use(express.static(clientDistPath));
+
+  // Support React Router client-side navigation.
+  app.use((req, res, next) => {
+    if (
+      req.method !== "GET" ||
+      req.path === "/api" ||
+      req.path.startsWith("/api/") ||
+      req.path === "/ws" ||
+      path.extname(req.path)
+    ) {
+      next();
+      return;
+    }
+
+    res.sendFile(
+      path.join(clientDistPath, "index.html")
+    );
+  });
+}
 
 export default app;
