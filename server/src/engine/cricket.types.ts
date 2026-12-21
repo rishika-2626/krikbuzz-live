@@ -64,4 +64,11 @@ export type MatchResult =
       type: "TIE";
     };
 
-    
+  
+export interface ScriptedDelivery extends Delivery {
+  position: number;
+  over: number;
+  ball: number;
+  nonStriker: string;
+  isFreeHit: boolean;
+}

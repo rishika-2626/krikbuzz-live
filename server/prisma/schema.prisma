@@ -7,10 +7,30 @@ datasource db {
   provider = "postgresql"
 }
 
+// ==================== ENUMS ====================
+
 enum Role {
   FAN
   ADMIN
 }
+
+enum ExtraType {
+  WIDE
+  NO_BALL
+  BYE
+  LEG_BYE
+}
+
+enum WicketType {
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+}
+
+// ==================== AUTHENTICATION ====================
 
 model User {
   id           String   @id @default(uuid())
@@ -22,4 +42,75 @@ model User {
   updatedAt    DateTime @updatedAt
 
   @@map("users")
+}
+
+// ==================== CRICKET MATCH ====================
+
+model Match {
+  id    String @id
+  teamA String
+  teamB String
+
+  nextSeq     Int @default(1)
+  cycle       Int @default(1)
+  scriptIndex Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  balls       Ball[]
+  scriptBalls ScriptBall[]
+
+  @@map("matches")
+}
+
+// ==================== REUSABLE MATCH SCRIPT ====================
+
+model ScriptBall {
+  id       Int    @id @default(autoincrement())
+  matchId  String
+  position Int
+
+  innings Int
+  over    Int
+  ball    Int
+
+  striker    String
+  nonStriker String
+  bowler     String
+
+  batRuns   Int
+  extraRuns Int
+  extraType ExtraType?
+
+  wicketType WicketType?
+  playerOut  String?
+
+  isFreeHit  Boolean @default(false)
+  commentary String?
+
+  match Match  @relation(fields: [matchId], references: [id])
+  balls Ball[]
+
+  @@unique([matchId, position])
+  @@unique([matchId, id])
+  @@map("script_balls")
+}
+
+// ==================== DELIVERY EVENT HISTORY ====================
+
+model Ball {
+  matchId      String
+  seq          Int
+  cycle        Int
+  scriptBallId Int
+
+  createdAt DateTime @default(now())
+
+  match      Match      @relation(fields: [matchId], references: [id])
+  scriptBall ScriptBall @relation(fields: [matchId, scriptBallId], references: [matchId, id])
+
+  @@id([matchId, seq])
+  @@index([matchId, cycle, seq])
+  @@map("balls")
 }
