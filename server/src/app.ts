@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-
+import authRoutes from "./routes/auth.routes.js";
 const app = express();
 
 app.use(helmet());
@@ -15,5 +15,7 @@ app.get("/api/health", (_req, res) => {
     status: "ok"
   });
 });
+
+app.use("/api/auth", authRoutes);
 
 export default app;
