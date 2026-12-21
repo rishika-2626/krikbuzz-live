@@ -148,3 +148,68 @@ reliability.
 Intermittent transport delays remain. The strict
 all-deliveries-under-one-second benchmark has not
 yet passed.
+
+## Realtime Performance Optimization
+
+The realtime pipeline was optimized through measured, incremental changes while preserving authoritative server-side scoring, ordered delivery and historical replay.
+
+### Optimizations
+
+- Bounded-memory historical replay with backpressure protection.
+- Elimination of per-delivery frontend REST requests.
+- Recoverable in-memory match state initialized from PostgreSQL.
+- Compact WebSocket updates containing authoritative scores and changed player records.
+- Sequence-aware frontend reconstruction with bounded recovery buffering.
+- Single JSON serialization per live broadcast, reused across subscribers.
+
+### Production Benchmark
+
+Environment:
+
+- Application: Render, Frankfurt.
+- Database: Supabase, Stockholm.
+- Concurrent WebSocket clients: 50.
+- Measurement duration: 60 seconds.
+- Delivery interval: approximately 2 seconds.
+- Expected messages: 1,500.
+- Latency measurements corrected using server clock synchronization.
+
+| Metric | Baseline | Optimized | Improvement |
+|---|---:|---:|---:|
+| Average payload | 7.53 KiB | 1.21 KiB | 83.93% reduction |
+| Average E2E latency | 639.69 ms | 368.89 ms | 42.33% reduction |
+| P95 E2E latency | 945 ms | 596.5 ms | 36.88% reduction |
+| P99 E2E latency | 1,393 ms | 845.5 ms | 39.30% reduction |
+| Average post-commit latency | 426.93 ms | 149.79 ms | 64.91% reduction |
+| Average snapshot preparation | 171.87 ms | 0.43 ms | 99.75% reduction |
+| E2E deliveries exceeding or equal to 1 second | 63 | 4 | 93.65% reduction |
+
+### Reliability Results
+
+- Expected messages: 1,500.
+- Received messages: 1,500.
+- Missing deliveries: 0.
+- Duplicate deliveries: 0.
+- Sequence gaps: 0.
+- Unexpected disconnects: 0.
+- Delivery reliability: 100%.
+- Sub-second end-to-end deliveries: 99.73%.
+- Sub-second post-commit deliveries: 99.80%.
+
+### Correctness Verification
+
+All 144 automated backend and cross-layer tests passed. Compact update reconstruction was verified across two complete deterministic match cycles, comparing reconstructed frontend state against the authoritative backend snapshot after every delivery.
+
+A separate serialization test across 245 deliveries demonstrated an 83.75% average payload reduction.
+
+### Limitations
+
+The strict production latency benchmark failed because four end-to-end deliveries exceeded one second. Maximum observed end-to-end latency was 2,489.5 ms.
+
+The remaining latency spikes were concentrated in individual client deliveries rather than shared snapshot processing. Their precise network-level cause has not been established.
+
+Clock synchronization provides estimated one-way latency with approximately 101.5 ms initial uncertainty.
+
+These results represent a single 60-second production benchmark with 50 connections originating from one load-test machine, rather than a universal latency guarantee or a long-duration distributed load test.
+
+The implementation prioritizes reliable delivery, authoritative scoring, bounded memory consumption and practical performance within the deployment constraints.
