@@ -5,7 +5,8 @@ import {
  } from "../services/match.service.js";
 
 import { prisma } from "../lib/prisma.js";
-import { getBallsSince } from "../services/replay.service.js";
+import { getBallBatch } from "../services/replay.service.js";
+import { writeChunk } from "../utils/stream.js";
 import { parseSince } from "../utils/sequence.js";
 
 export async function getBalls(
@@ -14,7 +15,7 @@ export async function getBalls(
 ): Promise<void> {
   const matchId = req.params.id;
 
-  if (typeof matchId !== "string") {
+  if (typeof matchId !== "string" || !matchId) {
     res.status(400).json({
       error: "Invalid match ID",
     });
@@ -32,12 +33,8 @@ export async function getBalls(
 
   try {
     const match = await prisma.match.findUnique({
-      where: {
-        id: matchId,
-      },
-      select: {
-        id: true,
-      },
+      where: { id: matchId },
+      select: { nextSeq: true },
     });
 
     if (!match) {
@@ -47,14 +44,66 @@ export async function getBalls(
       return;
     }
 
-    const balls = await getBallsSince(matchId, since);
+    const highWaterMark = match.nextSeq - 1;
 
-    res.status(200).json({ balls });
+    let cursor = since;
+    let firstBall = true;
+
+    res.status(200);
+    res.setHeader(
+      "Content-Type",
+      "application/json; charset=utf-8"
+    );
+    res.setHeader("Cache-Control", "no-store");
+
+    await writeChunk(res, '{"balls":[');
+
+    while (cursor < highWaterMark) {
+      if (res.destroyed) return;
+
+      const batch = await getBallBatch(
+        matchId,
+        cursor,
+        highWaterMark,
+        500
+      );
+
+      if (res.destroyed) return;
+
+      if (batch.length === 0) {
+        throw new Error("Missing historical deliveries");
+      }
+
+      for (const ball of batch) {
+        if (ball.seq !== cursor + 1) {
+          throw new Error("Historical sequence gap");
+        }
+
+        const prefix = firstBall ? "" : ",";
+
+        await writeChunk(
+          res,
+          prefix + JSON.stringify(ball)
+        );
+
+        firstBall = false;
+        cursor = ball.seq;
+      }
+    }
+
+    res.end("]}");
   } catch (error) {
-    console.error("Ball replay failed:", error);
+    if (res.destroyed) return;
+
+    console.error("Historical replay failed:", error);
+
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
 
     res.status(500).json({
-      error: "Failed to retrieve balls",
+      error: "Failed to fetch deliveries",
     });
   }
 }
