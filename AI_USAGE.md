@@ -41,3 +41,29 @@ ChatGPT — development guidance, architecture discussions, implementation assis
 The developer executed the setup commands, applied migrations, tested authentication endpoints, verified WebSocket connections and confirmed production deployment.
 
 AI-assisted implementation decisions and generated code are reviewed and tested during development. Final implementation responsibility remains with the developer.
+
+### Match APIs and frontend development
+
+AI assistance was used for:
+- Designing player batting and bowling statistics.
+- Implementing consistent match snapshots and match listing APIs.
+- Writing REST API integration tests.
+- Configuring React, TypeScript, Tailwind CSS and Vite proxy.
+- Designing a reusable frontend API client.
+- Implementing WebSocket sequence tracking, duplicate detection,
+  reconnection and request coalescing.
+- Resolving React ESLint errors.
+
+Developer verification:
+- All 118 backend tests passed.
+- Frontend production build and ESLint checks passed.
+- Verified live score updates across multiple browser tabs.
+- Tested backend restart and automatic frontend reconnection.
+- Verified persistence of match state and sequence numbers.
+
+Known trade-offs:
+- Frontend refreshes authoritative REST snapshots upon receiving
+  WebSocket deliveries, introducing additional HTTP requests.
+- API types are maintained separately in frontend and backend.
+- Silent WebSocket disconnections require heartbeat detection.
+- Formal 50-client performance testing remains pending.
