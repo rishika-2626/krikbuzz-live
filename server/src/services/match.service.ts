@@ -1,0 +1,183 @@
+import { prisma } from "../lib/prisma.js";
+
+import { calculateScore } from "../engine/scoring.js";
+
+import {
+  calculatePlayerStats,
+} from "../engine/player-stats.js";
+
+import {
+  getTarget,
+  isInningsComplete,
+  getChaseStatus,
+  getMatchResult,
+} from "../engine/match-rules.js";
+
+import { serializeBall } from "../utils/ball.serializer.js";
+
+import type {
+  MatchSnapshot,
+  InningsSnapshot,
+} from "../types/match.types.js";
+
+import type { Innings } from "../engine/cricket.types.js";
+import type { MatchSummary } from "../types/match.types.js";
+export async function getMatchSnapshot(
+  matchId: string
+): Promise<MatchSnapshot | null> {
+  return prisma.$transaction(
+    async (tx) => {
+      const match = await tx.match.findUnique({
+        where: { id: matchId },
+      });
+
+      if (!match) {
+        return null;
+      }
+
+      const latestBall = await tx.ball.findFirst({
+        where: { matchId },
+        orderBy: { seq: "desc" },
+      });
+
+      const cycle = latestBall?.cycle ?? match.cycle;
+      const lastSeq = latestBall?.seq ?? 0;
+
+      const storedBalls = await tx.ball.findMany({
+        where: {
+          matchId,
+          cycle,
+          seq: { lte: lastSeq },
+        },
+        include: {
+          scriptBall: true,
+        },
+        orderBy: {
+          seq: "asc",
+        },
+      });
+
+      const balls = storedBalls.map(serializeBall);
+
+      const firstInnings = balls.filter(
+        (ball) => ball.innings === 1
+      );
+
+      const secondInnings = balls.filter(
+        (ball) => ball.innings === 2
+      );
+
+      const firstScore = calculateScore(firstInnings);
+      const secondScore = calculateScore(secondInnings);
+
+      const firstComplete = isInningsComplete(firstScore);
+
+      const target = firstComplete
+        ? getTarget(firstScore.runs)
+        : undefined;
+
+      const secondComplete =
+        target !== undefined &&
+        isInningsComplete(secondScore, target);
+
+      const currentInnings: Innings =
+        firstComplete ? 2 : 1;
+
+      const innings: InningsSnapshot[] = [
+        {
+          innings: 1,
+          battingTeam: match.teamA,
+          bowlingTeam: match.teamB,
+          score: firstScore,
+          players: calculatePlayerStats(firstInnings),
+          isComplete: firstComplete,
+        },
+        {
+          innings: 2,
+          battingTeam: match.teamB,
+          bowlingTeam: match.teamA,
+          score: secondScore,
+          players: calculatePlayerStats(secondInnings),
+          isComplete: secondComplete,
+        },
+      ];
+
+      return {
+        id: match.id,
+        teamA: match.teamA,
+        teamB: match.teamB,
+
+        cycle,
+        lastSeq,
+
+        status: secondComplete ? "COMPLETED" : "LIVE",
+        currentInnings,
+
+        innings,
+
+        chase:
+          target !== undefined
+            ? getChaseStatus(secondScore, target)
+            : null,
+
+        result: secondComplete
+          ? getMatchResult(
+              match.teamA,
+              match.teamB,
+              firstScore,
+              secondScore
+            )
+          : null,
+
+        recentBalls: balls.slice(-12),
+        lastBall: balls.at(-1) ?? null,
+      };
+    },
+    {
+      isolationLevel: "RepeatableRead",
+    }
+  );
+}
+
+export async function listMatches(): Promise<MatchSummary[]> {
+  const matches = await prisma.match.findMany({
+    select: {
+      id: true,
+    },
+    orderBy: {
+      id: "asc",
+    },
+  });
+
+  const summaries: MatchSummary[] = [];
+
+  for (const match of matches) {
+    const snapshot = await getMatchSnapshot(match.id);
+
+    if (!snapshot) {
+      continue;
+    }
+
+    summaries.push({
+      id: snapshot.id,
+      teamA: snapshot.teamA,
+      teamB: snapshot.teamB,
+      cycle: snapshot.cycle,
+      lastSeq: snapshot.lastSeq,
+      status: snapshot.status,
+      currentInnings: snapshot.currentInnings,
+
+      scores: snapshot.innings.map((innings) => ({
+        innings: innings.innings,
+        team: innings.battingTeam,
+        runs: innings.score.runs,
+        wickets: innings.score.wickets,
+        overs: innings.score.overs,
+      })),
+
+      result: snapshot.result,
+    });
+  }
+
+  return summaries;
+}
