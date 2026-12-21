@@ -37,6 +37,8 @@ import type { LiveBallEvent } from "./types/live.types.js";
 
 import { startHeartbeat } from "./realtime/heartbeat.js";
 
+import { performance } from "node:perf_hooks";
+
 
 const PORT = Number(process.env.PORT) || 5001;
 
@@ -174,8 +176,10 @@ async function main(): Promise<void> {
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
 
-    startSimulator(async (ball) => {
+    startSimulator(async (ball, timing) => {
   let liveEvent: LiveBallEvent | null = null;
+
+  const snapshotStarted = performance.now();
 
   try {
     const snapshot = await getMatchSnapshot(
@@ -203,18 +207,47 @@ async function main(): Promise<void> {
     );
   }
 
+  const snapshotMs =
+    performance.now() - snapshotStarted;
+
+  const sendStartedAt = Date.now();
+  const broadcastStarted = performance.now();
+
   if (liveEvent) {
     broadcastBall(liveEvent);
   } else {
     broadcastBall(ball);
   }
 
+  const broadcastMs =
+    performance.now() - broadcastStarted;
+
+  const sendCompletedAt = Date.now();
+
   console.log(
-    `[Ball] seq=${ball.seq} ` +
-    `cycle=${ball.cycle} ` +
-    `innings=${ball.innings} ` +
-    `position=${ball.position} ` +
-    `runs=${ball.batRuns + ball.extraRuns}`
+    "[Timing]",
+    JSON.stringify({
+      seq: ball.seq,
+      cycle: ball.cycle,
+      createdAt: ball.createdAt,
+      tickStartedAt: timing.tickStartedAt,
+      committedAt: timing.committedAt,
+      sendStartedAt,
+      sendCompletedAt,
+      transactionMs: Number(
+        timing.transactionMs.toFixed(2)
+      ),
+      snapshotMs: Number(snapshotMs.toFixed(2)),
+      broadcastMs: Number(broadcastMs.toFixed(2)),
+      totalProcessingMs: Number(
+        (
+          timing.transactionMs +
+          snapshotMs +
+          broadcastMs
+        ).toFixed(2)
+      ),
+      snapshotIncluded: liveEvent !== null,
+    })
   );
 });
   });
