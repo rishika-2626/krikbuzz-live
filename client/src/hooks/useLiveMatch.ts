@@ -5,7 +5,7 @@ import { createMatchSocketUrl } from "../utils/websocket";
 
 import type {
   MatchSnapshot,
-  BallEvent,
+  LiveBallEvent,
 } from "../types/match";
 
 export type ConnectionStatus =
@@ -35,50 +35,37 @@ export function useLiveMatch(matchId: string) {
     let reconnectAttempts = 0;
 
     let reconnectTimer:
-      ReturnType<typeof setTimeout> | undefined;
-
-    let refreshing = false;
-    let refreshRequested = false;
+      | ReturnType<typeof setTimeout>
+      | undefined;
 
     const controller = new AbortController();
 
+    function applySnapshot(snapshot: MatchSnapshot) {
+      if (!active) return;
+
+      if (snapshot.lastSeq >= snapshotSeq) {
+        snapshotSeq = snapshot.lastSeq;
+        setMatch(snapshot);
+        setError(null);
+      }
+    }
 
     async function refreshSnapshot() {
-      refreshRequested = true;
-
-      if (refreshing || !active) return;
-
-      refreshing = true;
-
       try {
-        while (refreshRequested && active) {
-          refreshRequested = false;
+        const snapshot = await fetchMatch(
+          matchId,
+          controller.signal
+        );
 
-          const snapshot = await fetchMatch(
-            matchId,
-            controller.signal
-          );
-
-          if (!active) return;
-
-          // Never replace a newer snapshot with an older one.
-          if (snapshot.lastSeq >= snapshotSeq) {
-            snapshotSeq = snapshot.lastSeq;
-            setMatch(snapshot);
-          }
-
-          setError(null);
-        }
+        applySnapshot(snapshot);
       } catch (err: unknown) {
         if (!active) return;
 
         setError(
           err instanceof Error
             ? err.message
-            : "Failed to update match"
+            : "Failed to synchronize match"
         );
-      } finally {
-        refreshing = false;
       }
     }
 
@@ -113,11 +100,6 @@ export function useLiveMatch(matchId: string) {
 
       ws.onopen = () => {
         if (!active || socket !== ws) return;
-
-        reconnectAttempts = 0;
-        setConnectionStatus("connected");
-
-        void refreshSnapshot();
       };
 
       ws.onmessage = (event) => {
@@ -126,33 +108,63 @@ export function useLiveMatch(matchId: string) {
         try {
           const message = JSON.parse(event.data);
 
-          if (message.type !== "ball") return;
+          if (message.type === "connected") {
+            reconnectAttempts = 0;
+            setConnectionStatus("connected");
 
-          const ball = message as BallEvent;
+            // Synchronize once after connecting.
+            void refreshSnapshot();
+
+            return;
+          }
+
+          if (message.type !== "ball") {
+            return;
+          }
+
+          const ball =
+            message as Partial<LiveBallEvent>;
+
+          const seq = ball.seq;
 
           if (
             ball.matchId !== matchId ||
-            !Number.isSafeInteger(ball.seq) ||
-            ball.seq < 1
+            typeof seq !== "number" ||
+            !Number.isSafeInteger(seq) ||
+            seq < 1
           ) {
-            ws.close(1002, "Invalid ball event");
+            ws.close(4002, "Invalid ball event");
             return;
           }
 
           // Ignore duplicate deliveries.
-          if (ball.seq <= lastSeq) return;
-
-          // Recover missing deliveries through replay.
-          if (ball.seq !== lastSeq + 1) {
-            ws.close(1000, "Sequence gap");
+          if (seq <= lastSeq) {
             return;
           }
 
-          lastSeq = ball.seq;
+          // Reconnect to recover missing deliveries.
+          if (seq !== lastSeq + 1) {
+            ws.close(4003, "Sequence gap");
+            return;
+          }
 
-          void refreshSnapshot();
+          if (ball.snapshot !== undefined) {
+            if (
+              !ball.snapshot ||
+              ball.snapshot.id !== matchId ||
+              ball.snapshot.lastSeq !== seq ||
+              ball.snapshot.cycle !== ball.cycle
+            ) {
+              ws.close(4002, "Invalid snapshot");
+              return;
+            }
+
+            applySnapshot(ball.snapshot);
+          }
+
+          lastSeq = seq;
         } catch {
-          ws.close(1002, "Invalid message");
+          ws.close(4002, "Invalid message");
         }
       };
 
@@ -179,10 +191,9 @@ export function useLiveMatch(matchId: string) {
 
         if (!active) return;
 
-        setMatch(snapshot);
+        applySnapshot(snapshot);
 
         lastSeq = snapshot.lastSeq;
-        snapshotSeq = snapshot.lastSeq;
 
         setLoading(false);
 

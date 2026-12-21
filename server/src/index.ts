@@ -32,6 +32,8 @@ import {
   parseSince,
 } from "./utils/sequence.js";
 
+import { getMatchSnapshot } from "./services/match.service.js";
+import type { LiveBallEvent } from "./types/live.types.js";
 const PORT = Number(process.env.PORT) || 5001;
 
 const server = createServer(app);
@@ -167,17 +169,32 @@ async function main(): Promise<void> {
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
 
-    startSimulator((ball) => {
-      broadcastBall(ball);
+    startSimulator(async (ball) => {
+  const snapshot = await getMatchSnapshot(ball.matchId);
 
-      console.log(
-        `[Ball] seq=${ball.seq} ` +
-        `cycle=${ball.cycle} ` +
-        `innings=${ball.innings} ` +
-        `position=${ball.position} ` +
-        `runs=${ball.batRuns + ball.extraRuns}`
-      );
-    });
+  if (!snapshot) {
+    throw new Error("Match snapshot not found");
+  }
+
+  if (snapshot.lastSeq !== ball.seq) {
+    throw new Error("Ball and snapshot sequence mismatch");
+  }
+
+  const liveEvent: LiveBallEvent = {
+    ...ball,
+    snapshot,
+  };
+
+  broadcastBall(liveEvent);
+
+  console.log(
+    `[Ball] seq=${ball.seq} ` +
+    `cycle=${ball.cycle} ` +
+    `innings=${ball.innings} ` +
+    `position=${ball.position} ` +
+    `runs=${ball.batRuns + ball.extraRuns}`
+  );
+});
   });
 }
 

@@ -8,7 +8,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let inFlight: Promise<void> | undefined;
 
 export function startSimulator(
-  onBall: (ball: BallEvent) => void
+  onBall: (ball: BallEvent) => void | Promise<void>
 ): void {
   if (running) {
     return;
@@ -27,7 +27,7 @@ export function startSimulator(
       const ball = await tick("demo");
 
       // The database transaction has committed.
-      onBall(ball);
+      await onBall(ball);
     } catch (error) {
       console.error("Simulation tick failed:", error);
     } finally {

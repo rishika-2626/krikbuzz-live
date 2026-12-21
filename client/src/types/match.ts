@@ -135,3 +135,7 @@ export interface MatchSummary {
   }[];
   result: MatchResult | null;
 }
+
+export interface LiveBallEvent extends BallEvent {
+  snapshot: MatchSnapshot;
+}

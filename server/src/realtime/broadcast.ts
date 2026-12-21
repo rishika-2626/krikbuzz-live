@@ -1,13 +1,12 @@
 import WebSocket from "ws";
 
-import type {
-  BallEvent,
-} from "../types/ball.types.js";
+import type { BallEvent } from "../types/ball.types.js";
+import type { LiveBallEvent } from "../types/live.types.js";
 
 interface Subscriber {
   socket: WebSocket;
   replaying: boolean;
-  buffer: BallEvent[];
+  buffer: LiveBallEvent[];
   lastSentSeq: number;
 }
 
@@ -98,7 +97,9 @@ function sendBall(
   }
 }
 
-export function broadcastBall(ball: BallEvent): void {
+export function broadcastBall(
+  ball: LiveBallEvent
+): void {
   const clients = subscribers.get(ball.matchId);
 
   if (!clients) {
