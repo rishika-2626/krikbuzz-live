@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Testing
+coverage/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+
+# Generated agent skills
+server/.claude/
+server/.windsurf/
+server/.agents/
+server/skills-lock.json
+
+# Generated Prisma client
+server/src/generated/prisma/
