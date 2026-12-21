@@ -51,3 +51,64 @@ buffers concurrent live deliveries.
 - Storage must be monitored throughout the evaluation.
 - Retention policies will only be introduced if necessary
   and compatible with challenge requirements.
+
+  ## WebSocket Performance Benchmark
+
+### Local Load Test — December 21, 2026
+
+Environment:
+- Local macOS development machine
+- Node.js 22
+- PostgreSQL running in Docker
+- 50 independent native WebSocket clients
+- 60-second measurement window
+- 2-second simulation interval
+
+Command:
+npm run test:load
+
+| Metric | Result |
+|---|---:|
+| Concurrent clients | 50 |
+| Connection setup time | 63 ms |
+| Start sequence | 1755 |
+| End sequence | 1785 |
+| Deliveries per client | 30 |
+| Expected messages | 1500 |
+| Received messages | 1500 |
+| Delivery success rate | 100% |
+| Missing deliveries | 0 |
+| Sequence gaps | 0 |
+| Duplicate deliveries | 0 |
+| Unexpected disconnects | 0 |
+| Errors | 0 |
+| Average latency | 17.65 ms |
+| P95 latency | 25 ms |
+| P99 latency | 27 ms |
+| Maximum latency | 28 ms |
+| Deliveries >= 1000 ms | 0 |
+| Average payload | 6.06 KiB |
+
+Result: PASS
+
+All 50 concurrent clients received every expected
+delivery within the required one-second threshold.
+
+### Methodology
+
+- Wait for replay completion on all clients.
+- Measure steady-state live delivery performance.
+- Use authoritative server sequence boundaries
+  to calculate expected deliveries.
+- Detect missing, duplicate and out-of-order events.
+- Measure latency using persisted delivery timestamps
+  and client receipt timestamps.
+
+### Limitations
+
+- This benchmark measures local performance.
+- Production network and database latency may differ.
+- Distributed clock differences can affect latency
+  measurements in remote environments.
+- Sustained high concurrency and simultaneous
+  reconnection storms require additional testing.

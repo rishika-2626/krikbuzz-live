@@ -84,3 +84,46 @@ Trade-offs:
 - One server-side snapshot calculation per delivery.
 - Heartbeat detection and snapshot failure recovery remain pending.
 - Performance with 50 concurrent clients is yet to be measured.
+
+
+### WebSocket reliability improvements
+
+- Implemented native WebSocket ping/pong heartbeat.
+- Added automatic initial snapshot retries.
+- Implemented exponential reconnection backoff.
+- Preserved delivery broadcasting when snapshot generation fails.
+- Added explicit replay completion acknowledgment.
+- Implemented conditional recovery snapshot requests.
+- Added frontend inactivity watchdog.
+- Added timer, request and socket cleanup.
+
+Verification:
+- Unresponsive WebSocket client terminated after 36.2 seconds.
+- Frontend recovered automatically from backend unavailability.
+- Simulated snapshot failures preserved sequence continuity.
+- Recovery requests verified using Chrome DevTools.
+- Backend suspension tested using SIGSTOP and SIGCONT.
+- Frontend recovered without manual page refresh.
+
+Limitations:
+- Browser background timer throttling may delay detection.
+- Automated reliability and concurrent-client tests remain pending.
+
+### Automated WebSocket load testing
+
+- Developed a configurable-target load testing script
+  using 50 independent native WebSocket clients.
+- Added replay synchronization, sequence validation,
+  latency percentiles and payload measurements.
+- Executed a 60-second local benchmark.
+
+Actual results:
+- 1500/1500 expected messages received.
+- Average latency: 17.65 ms.
+- P95 latency: 25 ms.
+- Maximum latency: 28 ms.
+- Zero missing deliveries, duplicates, gaps,
+  disconnects or errors.
+
+Result: PASS (local environment).
+Production verification remains pending.
