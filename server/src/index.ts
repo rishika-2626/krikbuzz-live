@@ -213,11 +213,23 @@ async function main(): Promise<void> {
   const sendStartedAt = Date.now();
   const broadcastStarted = performance.now();
 
-  if (liveEvent) {
-    broadcastBall(liveEvent);
-  } else {
-    broadcastBall(ball);
-  }
+  const eventTiming = {
+  tickStartedAt: timing.tickStartedAt,
+  committedAt: timing.committedAt,
+  sendStartedAt,
+};
+
+if (liveEvent) {
+  broadcastBall({
+    ...liveEvent,
+    timing: eventTiming,
+  });
+} else {
+  broadcastBall({
+    ...ball,
+    timing: eventTiming,
+  });
+}
 
   const broadcastMs =
     performance.now() - broadcastStarted;

@@ -9,4 +9,9 @@ export interface BallEvent extends ScriptedDelivery {
   cycle: number;
   commentary: string | null;
   createdAt: string;
+  timing?: {
+  tickStartedAt: number;
+  committedAt: number;
+  sendStartedAt: number;
+};
 }

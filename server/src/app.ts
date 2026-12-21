@@ -25,6 +25,15 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+app.get("/api/time", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+
+  res.json({
+    serverTime: Date.now(),
+  });
+});
+
+
 app.use("/api/auth", authRoutes);
 
 // Serve the compiled React application in production.
