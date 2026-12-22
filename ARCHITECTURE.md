@@ -213,3 +213,66 @@ Clock synchronization provides estimated one-way latency with approximately 101.
 These results represent a single 60-second production benchmark with 50 connections originating from one load-test machine, rather than a universal latency guarantee or a long-duration distributed load test.
 
 The implementation prioritizes reliable delivery, authoritative scoring, bounded memory consumption and practical performance within the deployment constraints.
+
+## Prediction and Admin Simulation Architecture
+
+### Prediction Lifecycle
+
+- Predictions are scoped to a user, match, cycle, innings and over.
+- API over numbering is zero-based (0–19), while the UI uses 1–20. This is an implementation assumption pending organizer clarification.
+- Predictions are accepted for the next eligible over and locked once its first delivery is committed.
+- Prediction submission and simulation acquire the same PostgreSQL match row lock using SELECT FOR UPDATE.
+- A database uniqueness constraint prevents duplicate predictions.
+- Predictions are settled atomically with the final delivery of an over.
+- Correct predictions earn 10 points, adjacent buckets earn 3 points, and non-adjacent buckets earn 0 points.
+- Partially completed final overs are settled using actual runs scored.
+- Predictions for unplayed overs are marked VOID.
+
+### Leaderboard
+
+- Rankings accumulate across match cycles.
+- Only settled predictions contribute to points and accuracy.
+- Rankings are ordered by total points, correct predictions and user ID.
+- RepeatableRead transaction isolation provides a consistent snapshot across aggregation queries.
+
+### Admin Simulation
+
+- The simulation endpoint requires an authenticated ADMIN role.
+- Automatic and manual deliveries share a serialized execution queue.
+- Database persistence, live-state updates and WebSocket broadcasting execute in sequence.
+- Only one manual simulation request may be pending at a time.
+- The execution queue is designed for the current single-instance deployment.
+
+### Production Performance Regression Benchmark — December 22, 2026
+
+Environment: Render Frankfurt, Supabase Stockholm.
+
+- Concurrent WebSocket clients: 50
+- Measurement duration: 60 seconds
+- Deliveries per client: 30
+- Expected messages: 1,500
+- Received messages: 1,500
+- Missing messages: 0
+- Sequence gaps: 0
+- Duplicate messages: 0
+- Unexpected disconnects: 0
+- Average payload: 1.12 KiB
+
+| Latency metric | Result |
+|---|---:|
+| Average end-to-end | 323.18 ms |
+| P50 end-to-end | 314 ms |
+| P95 end-to-end | 359 ms |
+| P99 end-to-end | 418 ms |
+| Maximum end-to-end | 569 ms |
+| Average post-commit | 95.38 ms |
+| Average database transaction | 227.8 ms |
+| Average snapshot preparation | 0.13 ms |
+
+All 1,500 measured deliveries completed within one second.
+
+Clock estimates were consistent, with an initial estimated uncertainty of 91 ms.
+
+Benchmark verdict: PASS for reliability, measurement validity and estimated end-to-end latency.
+
+Limitations: This benchmark represents a single 60-second run from one client machine under observed network conditions. It does not guarantee universal sub-second latency or establish performance under heavy concurrent prediction submission and settlement workloads.
