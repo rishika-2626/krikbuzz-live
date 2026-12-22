@@ -15,6 +15,7 @@ import PredictionCard from "./components/predictions/PredictionCard";
 import Leaderboard from "./components/predictions/Leaderboard";
 
 import LiveChat from "./components/chat/LiveChat";
+import AskAI from "./components/ai/AskAI";
 
 import { useAuth } from "./context/AuthContext";
 
@@ -68,7 +69,7 @@ export default function App() {
 
           <p className="mt-1 text-sm text-app-muted">
             Real-time scores, commentary,
-            predictions and fan conversations.
+            predictions and AI-powered insights.
           </p>
         </div>
 
@@ -129,6 +130,12 @@ export default function App() {
                 <Leaderboard
                   key={match.id}
                   match={match}
+                  connectionStatus={connectionStatus}
+                />
+
+                <AskAI
+                  key={`${match.id}:${user?.id ?? "guest"}`}
+                  matchId={match.id}
                   connectionStatus={connectionStatus}
                 />
               </div>
