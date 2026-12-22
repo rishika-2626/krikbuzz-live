@@ -14,13 +14,24 @@ import app from "../app.js";
 import { prisma } from "../lib/prisma.js";
 import { generateToken } from "../utils/jwt.js";
 import { tick } from "../services/simulation.service.js";
+
 import {
   generateMatchScript,
 } from "../engine/script-generator.js";
+
 import {
   voidRemainingPredictions,
 } from "../services/prediction-settlement.service.js";
+
 const matchId = `prediction-test-${randomUUID()}`;
+
+const boundaryMatchId =
+  `prediction-boundary-test-${randomUUID()}`;
+
+const fixtureMatchIds = [
+  matchId,
+  boundaryMatchId,
+];
 
 let fanId: string;
 let adminId: string;
@@ -28,8 +39,13 @@ let adminId: string;
 let fanToken: string;
 let adminToken: string;
 
+let databaseVerified = false;
+
 const endpoint =
   `/api/matches/${matchId}/predictions`;
+
+const boundaryEndpoint =
+  `/api/matches/${boundaryMatchId}/predictions`;
 
 beforeAll(async () => {
   // Prevent accidental production database tests.
@@ -46,6 +62,8 @@ beforeAll(async () => {
       "Integration tests require local test database"
     );
   }
+
+  databaseVerified = true;
 
   await prisma.$connect();
 
@@ -82,50 +100,54 @@ beforeAll(async () => {
 
   const script = generateMatchScript(42);
 
-  await prisma.match.create({
-    data: {
-      id: matchId,
-      teamA: script.teamA,
-      teamB: script.teamB,
-    },
-  });
+  // Independent fixtures for the original tests
+  // and the over-numbering boundary tests.
+  for (const fixtureId of fixtureMatchIds) {
+    await prisma.match.create({
+      data: {
+        id: fixtureId,
+        teamA: script.teamA,
+        teamB: script.teamB,
+      },
+    });
 
-  await prisma.scriptBall.createMany({
-    data: script.deliveries.map((delivery) => ({
-      ...delivery,
-      matchId,
-    })),
-  });
+    await prisma.scriptBall.createMany({
+      data: script.deliveries.map((delivery) => ({
+        ...delivery,
+        matchId: fixtureId,
+      })),
+    });
+  }
 });
 
 afterAll(async () => {
-  const url = new URL(
-    process.env.DATABASE_URL ?? ""
-  );
-
-  if (
-    url.hostname !== "localhost" ||
-    url.port !== "5433" ||
-    url.pathname !== "/krikbuzz_dev"
-  ) {
+  if (!databaseVerified) {
     return;
   }
 
   try {
     await prisma.prediction.deleteMany({
-      where: { matchId },
+      where: {
+        matchId: { in: fixtureMatchIds },
+      },
     });
 
     await prisma.ball.deleteMany({
-      where: { matchId },
+      where: {
+        matchId: { in: fixtureMatchIds },
+      },
     });
 
     await prisma.scriptBall.deleteMany({
-      where: { matchId },
+      where: {
+        matchId: { in: fixtureMatchIds },
+      },
     });
 
     await prisma.match.deleteMany({
-      where: { id: matchId },
+      where: {
+        id: { in: fixtureMatchIds },
+      },
     });
 
     const userIds = [fanId, adminId].filter(
@@ -141,6 +163,53 @@ afterAll(async () => {
     await prisma.$disconnect();
   }
 });
+
+// Advance the isolated boundary fixture to the
+// first delivery of a specified innings and over.
+//
+// This deliberately skips earlier deliveries.
+// It tests numbering and prediction eligibility,
+// not complete match scoring or historical replay.
+async function moveToOver(
+  innings: 1 | 2,
+  over: number
+) {
+  const delivery =
+    await prisma.scriptBall.findFirstOrThrow({
+      where: {
+        matchId: boundaryMatchId,
+        innings,
+        over,
+      },
+      orderBy: {
+        position: "asc",
+      },
+    });
+
+  await prisma.match.update({
+    where: {
+      id: boundaryMatchId,
+    },
+    data: {
+      scriptIndex: delivery.position,
+    },
+  });
+}
+
+function submitBoundaryPrediction(
+  innings: number,
+  over: number,
+  bucket = "6-10"
+) {
+  return request(app)
+    .post(boundaryEndpoint)
+    .set("Authorization", `Bearer ${fanToken}`)
+    .send({
+      innings,
+      over,
+      bucket,
+    });
+}
 
 describe("Prediction API", () => {
   const payload = {
@@ -358,7 +427,6 @@ describe("Prediction API", () => {
     expect(entry).not.toHaveProperty("passwordHash");
   });
 
-
   it("handles prediction and delivery concurrency safely", async () => {
     const payload = {
       innings: 1,
@@ -400,8 +468,6 @@ describe("Prediction API", () => {
   });
 
   it("voids predictions for unplayed overs", async () => {
-    // Insert a pending fixture directly to test
-    // settlement of an over that will never be played.
     const finalDelivery =
       await prisma.scriptBall.findFirstOrThrow({
         where: { matchId },
@@ -410,8 +476,6 @@ describe("Prediction API", () => {
 
     const unplayedOver = finalDelivery.over + 1;
 
-    // Use an artificial future cycle so this test
-    // does not depend on the generated match length.
     const fixtureCycle = 999;
 
     const prediction = await prisma.prediction.create({
@@ -494,10 +558,213 @@ describe("Prediction API", () => {
 
     expect(count).toBe(2);
   });
-
 });
 
+// --------------------------------------------
+// Zero-based over-numbering contract
+// --------------------------------------------
 
+describe("Prediction over-numbering contract", () => {
+  it.each([-1, 20, 21, 1.5])(
+    "rejects invalid over index %s",
+    async (over) => {
+      const response =
+        await submitBoundaryPrediction(1, over);
+
+      expect(response.status).toBe(400);
+    }
+  );
+
+  it("accepts index 0 before the first delivery", async () => {
+    const response =
+      await submitBoundaryPrediction(1, 0);
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.prediction).toMatchObject({
+      innings: 1,
+      over: 0,
+      cycle: 1,
+    });
+  });
+
+  it("uses the same index in predictions and ball events", async () => {
+    const ball = await tick(boundaryMatchId);
+
+    expect(ball.type).toBe("ball");
+    expect(ball.innings).toBe(1);
+    expect(ball.over).toBe(0);
+    expect(ball.ball).toBe(0);
+
+    const prediction =
+      await prisma.prediction.findFirstOrThrow({
+        where: {
+          matchId: boundaryMatchId,
+          userId: fanId,
+          cycle: ball.cycle,
+          innings: ball.innings,
+          over: ball.over,
+        },
+      });
+
+    expect(prediction.over).toBe(ball.over);
+    expect(prediction.innings).toBe(ball.innings);
+  });
+
+  it("accepts the next zero-based over during the current over", async () => {
+    const response =
+      await submitBoundaryPrediction(1, 1);
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.prediction).toMatchObject({
+      innings: 1,
+      over: 1,
+      cycle: 1,
+    });
+  });
+
+  it("locks index 1 when its first delivery occurs", async () => {
+    await moveToOver(1, 1);
+
+    const ball = await tick(boundaryMatchId);
+
+    expect(ball.innings).toBe(1);
+    expect(ball.over).toBe(1);
+    expect(ball.ball).toBe(0);
+
+    const response =
+      await submitBoundaryPrediction(1, 1);
+
+    expect(response.status).toBe(409);
+
+    expect(response.body.error).toBe(
+      "Predictions are locked for this over"
+    );
+  });
+
+  it("accepts index 19 as the final T20 over", async () => {
+    await moveToOver(1, 18);
+
+    const ball = await tick(boundaryMatchId);
+
+    expect(ball.innings).toBe(1);
+    expect(ball.over).toBe(18);
+
+    const response =
+      await submitBoundaryPrediction(1, 19);
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.prediction).toMatchObject({
+      innings: 1,
+      over: 19,
+      cycle: 1,
+    });
+  });
+
+  it("locks index 19 after the final over begins", async () => {
+    await moveToOver(1, 19);
+
+    const ball = await tick(boundaryMatchId);
+
+    expect(ball.innings).toBe(1);
+    expect(ball.over).toBe(19);
+
+    const response =
+      await submitBoundaryPrediction(1, 19);
+
+    expect(response.status).toBe(409);
+
+    expect(response.body.error).toBe(
+      "Predictions are locked for this over"
+    );
+  });
+
+  it("does not allow a nonexistent twentieth index", async () => {
+    const response =
+      await submitBoundaryPrediction(1, 20);
+
+    expect(response.status).toBe(400);
+  });
+
+  it("resets over numbering at the innings transition", async () => {
+    let reachedSecondInnings = false;
+
+    // Complete the remainder of the final over.
+    for (let i = 0; i < 30; i++) {
+      const cursor =
+        await prisma.match.findUniqueOrThrow({
+          where: {
+            id: boundaryMatchId,
+          },
+        });
+
+      const next =
+        await prisma.scriptBall.findUniqueOrThrow({
+          where: {
+            matchId_position: {
+              matchId: boundaryMatchId,
+              position: cursor.scriptIndex,
+            },
+          },
+        });
+
+      if (next.innings === 2) {
+        expect(next.over).toBe(0);
+        expect(next.ball).toBe(0);
+
+        reachedSecondInnings = true;
+        break;
+      }
+
+      await tick(boundaryMatchId);
+    }
+
+    expect(reachedSecondInnings).toBe(true);
+
+    const response =
+      await submitBoundaryPrediction(2, 0);
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.prediction).toMatchObject({
+      innings: 2,
+      over: 0,
+      cycle: 1,
+    });
+  });
+
+  it("locks the second innings first over when play begins", async () => {
+    const ball = await tick(boundaryMatchId);
+
+    expect(ball.innings).toBe(2);
+    expect(ball.over).toBe(0);
+    expect(ball.ball).toBe(0);
+
+    const response =
+      await submitBoundaryPrediction(2, 0);
+
+    expect(response.status).toBe(409);
+
+    expect(response.body.error).toBe(
+      "Predictions are locked for this over"
+    );
+  });
+
+  it("allows index 1 as the next over in the second innings", async () => {
+    const response =
+      await submitBoundaryPrediction(2, 1);
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.prediction).toMatchObject({
+      innings: 2,
+      over: 1,
+      cycle: 1,
+    });
+  });
+});
 
 describe("Admin Simulation API", () => {
   const simulateEndpoint =
