@@ -17,10 +17,12 @@ import Leaderboard from "./components/predictions/Leaderboard";
 import LiveChat from "./components/chat/LiveChat";
 import AskAI from "./components/ai/AskAI";
 
+import AdminPanel from "./components/admin/AdminPanel";
+
 import { useAuth } from "./context/AuthContext";
 
 export default function App() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   const {
     match,
@@ -96,6 +98,14 @@ export default function App() {
               match={match}
               connectionStatus={connectionStatus}
             />
+
+            {isAdmin && (
+              <AdminPanel
+                key={`${match.id}:${user?.id}`}
+                match={match}
+                connectionStatus={connectionStatus}
+              />
+            )}
 
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
               <div className="min-w-0 space-y-5">
