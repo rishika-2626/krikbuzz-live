@@ -3,7 +3,7 @@ import { Activity, LogIn, LogOut, ShieldCheck, LoaderCircle, RefreshCw } from "l
 import ConnectionStatus from "../ui/ConnectionStatus";
 import AuthModal from "../auth/AuthModal";
 import { useAuth } from "../../context/AuthContext";
-
+import ThemeToggle from "../ui/ThemeToggle";
 interface HeaderProps {
   connectionStatus: string;
 }
@@ -37,6 +37,7 @@ export default function Header({ connectionStatus }: HeaderProps) {
           </a>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <ConnectionStatus status={connectionStatus} />
+            <ThemeToggle />
             {initializing ? (
               <span role="status" aria-label="Checking session" className="p-2 text-app-muted"><LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" /></span>
             ) : user ? (
