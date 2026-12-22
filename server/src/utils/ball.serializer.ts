@@ -10,6 +10,9 @@ import type {
 import type {
   Innings,
 } from "../engine/cricket.types.js";
+import {
+  generateFallbackCommentary,
+} from "../engine/commentary.js";
 
 export function serializeBall(
   ball: Ball & { scriptBall: ScriptBall }
@@ -39,7 +42,8 @@ export function serializeBall(
     playerOut: script.playerOut,
 
     isFreeHit: script.isFreeHit,
-    commentary: script.commentary,
+    commentary: script.commentary?.trim() ||
+    generateFallbackCommentary(script),
 
     createdAt: ball.createdAt.toISOString(),
   };
