@@ -94,10 +94,12 @@ export default function App() {
 
         {match && (
           <div className="space-y-5">
-            <LiveScoreboard
-              match={match}
-              connectionStatus={connectionStatus}
-            />
+           <div id="live" className="scroll-mt-40">
+  <LiveScoreboard
+    match={match}
+    connectionStatus={connectionStatus}
+  />
+</div>
 
             {isAdmin && (
               <AdminPanel
@@ -109,16 +111,19 @@ export default function App() {
 
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
               <div className="min-w-0 space-y-5">
+                <div id="predictions" className="scroll-mt-40">
                 <PredictionCard
                   match={match}
                   connectionStatus={connectionStatus}
                 />
-
+                </div>
+                <div id="commentary" className="scroll-mt-40">
                 <CommentaryFeed
                   balls={match.recentBalls}
                   connectionStatus={connectionStatus}
                 />
-
+                </div>
+                <div id="chat" className="scroll-mt-40">
                 <LiveChat
                   key={`${match.id}:${user?.id ?? "guest"}`}
                   matchId={match.id}
@@ -129,25 +134,30 @@ export default function App() {
                   onMessageSent={addChatMessage}
                   onRetry={retryChat}
                 />
+                </div>
               </div>
 
               <div className="min-w-0 space-y-5">
+                <div id="scorecard" className="scroll-mt-40">
                 <Scorecard
                   key={`${match.id}-${match.cycle}`}
                   match={match}
                 />
-
+                </div>
+                <div id="leaderboard" className="scroll-mt-40">
                 <Leaderboard
                   key={match.id}
                   match={match}
                   connectionStatus={connectionStatus}
                 />
-
+                </div>
+                <div id="ask-ai" className="scroll-mt-40">
                 <AskAI
                   key={`${match.id}:${user?.id ?? "guest"}`}
                   matchId={match.id}
                   connectionStatus={connectionStatus}
                 />
+                </div>
               </div>
             </div>
           </div>

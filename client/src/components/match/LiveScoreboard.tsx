@@ -51,18 +51,18 @@ function TeamScore({
       }`}
     >
       <div
-        className={`flex flex-col gap-3 ${
+        className={`flex items-center gap-2 ${
           alignRight
-            ? "items-end"
-            : "items-start"
+            ? "flex-row-reverse"
+            : "flex-row"
         }`}
       >
         <div
           aria-hidden="true"
-          className={`flex size-12 items-center
+          className={`flex size-8 shrink-0 items-center
             justify-center rounded-xl border
-            text-lg font-bold sm:size-14
-            sm:text-xl
+            text-sm font-bold sm:size-10
+            sm:text-base
             ${
               variant === "blue"
                 ? "border-blue-500/20 bg-blue-500/15 text-blue-300"
@@ -72,7 +72,7 @@ function TeamScore({
           {getTeamInitials(team)}
         </div>
 
-        <div>
+        <div className="min-w-0">
           <h3 className="break-words text-sm font-semibold sm:text-base">
             {team}
           </h3>
@@ -97,9 +97,9 @@ function TeamScore({
       {innings ? (
         <>
           <p
-            className={`mt-3 text-3xl font-bold
+            className={`mt-2 text-3xl font-bold
               tracking-tight tabular-nums
-              sm:text-5xl
+              sm:text-4xl
               ${
                 active
                   ? "text-app-primary"
@@ -121,8 +121,8 @@ function TeamScore({
           )}
         </>
       ) : (
-        <div className="mt-3">
-          <p className="text-3xl font-bold text-app-muted sm:text-5xl">
+        <div className="mt-2">
+          <p className="text-3xl font-bold text-app-muted sm:text-4xl">
             —
           </p>
 
@@ -204,18 +204,18 @@ export default function LiveScoreboard({
   return (
     <section
       aria-labelledby="scoreboard-title"
-      className="overflow-hidden rounded-2xl
+      className="relative overflow-hidden rounded-2xl
         border border-app-border bg-app-surface"
     >
       <div className="h-1 bg-linear-to-r from-emerald-600 via-app-primary to-teal-500" />
 
-      <div className="space-y-6 p-4 sm:p-6">
+      <div className="space-y-3 p-3 sm:space-y-4 sm:p-5">
         {/* Match metadata */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <span
               className={`inline-flex items-center
-                gap-1.5 rounded-full px-3 py-1.5
+                gap-1.5 rounded-full px-2 py-1
                 text-xs font-semibold
                 ${
                   isLive
@@ -310,7 +310,7 @@ export default function LiveScoreboard({
             role="status"
             className="flex items-center gap-3
               rounded-xl border border-emerald-500/20
-              bg-emerald-500/10 p-4"
+              bg-emerald-500/10 p-3"
           >
             <Trophy
               size={22}
@@ -329,7 +329,7 @@ export default function LiveScoreboard({
             </div>
           </div>
         ) : chase ? (
-          <div className="space-y-3 rounded-xl bg-app-elevated p-4">
+          <div className="space-y-2 rounded-xl bg-app-elevated p-3">
             <p className="text-sm font-semibold text-app-primary">
               {match.innings.find(
                 (innings) => innings.innings === 2
@@ -376,7 +376,7 @@ export default function LiveScoreboard({
             </div>
           </div>
         ) : (
-          <div className="rounded-xl bg-app-elevated p-4">
+          <div className="rounded-xl bg-app-elevated p-3">
             <p className="text-sm text-app-muted">
               {currentInnings
                 ? `${currentInnings.battingTeam} are batting in the first innings.`
@@ -405,7 +405,7 @@ export default function LiveScoreboard({
                   </p>
                 </div>
 
-                <p className="mt-2 text-xl font-bold tabular-nums sm:text-2xl">
+                <p className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">
                   {value}
                 </p>
               </div>
@@ -414,7 +414,7 @@ export default function LiveScoreboard({
         </div>
 
         {/* Recent deliveries */}
-        <div className="border-t border-app-border pt-5">
+        <div className="border-t border-app-border pt-3">
           <RecentBalls balls={match.recentBalls} />
         </div>
 
@@ -423,10 +423,10 @@ export default function LiveScoreboard({
           <div
             className="flex items-start gap-3
               rounded-xl border border-app-border
-              bg-app-bg/50 p-4"
+              bg-app-bg/50 p-3"
           >
             <div
-              className={`flex size-10 shrink-0
+              className={`flex size-8 shrink-0
                 items-center justify-center
                 rounded-lg border text-sm
                 font-bold
