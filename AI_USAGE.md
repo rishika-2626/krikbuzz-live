@@ -199,3 +199,27 @@ Six real moderation test cases were executed, covering positive reactions, sport
 Automated tests use mocked AI responses to avoid consuming API quota and to verify deterministic failure handling.
 
 A production regression benchmark after chat deployment successfully delivered all 1,500 expected cricket events to 50 concurrent clients, with a maximum estimated end-to-end latency of 452.5 ms.
+
+### Day 2 — AI Match Q&A and Backend Regression Testing
+
+AI assistance was used for:
+
+- Designing a grounded match context using authoritative database snapshots.
+- Implementing deterministic player rankings and handling tied leaders.
+- Developing structured AI prompts and response validation.
+- Designing refusal behavior for unavailable information and prompt injection attempts.
+- Implementing request validation, authentication and per-user rate limiting.
+- Designing unit tests and API integration tests, including concurrent request handling.
+- Reviewing production benchmark results and documenting implementation limitations.
+
+Developer verification:
+
+- Tested the actual Groq provider with seven representative questions.
+- Observed successful responses for all seven requests, with an average response time of approximately 642 ms.
+- Verified refusals for unavailable weather information, future deliveries and a prompt injection attempt.
+- Completed all seven local Q&A API smoke checks.
+- Executed the final production WebSocket benchmark with 50 concurrent clients.
+- Verified receipt of all 1,500 expected deliveries without loss, duplication, sequence gaps or unexpected disconnections.
+- Recorded an average end-to-end latency of 333.2 ms and a maximum of 507 ms.
+
+Known limitations include shared AI provider quotas, process-local rate limiting, limited historical context and the absence of independent semantic verification for every generated answer.

@@ -319,3 +319,83 @@ Chat events use independent UUIDs rather than cricket ball sequence numbers. Rec
 - Overall verdict: PASS
 
 This benchmark verifies the deployed cricket delivery path after chat integration. It does not establish performance under sustained concurrent AI moderation traffic.
+
+## AI Match Question Answering
+
+### Request Lifecycle
+
+1. Authenticate the fan using JWT and verify the current database user.
+2. Enforce fan-only access and a sliding-window limit of three requests per 60 seconds per user.
+3. Validate the question using a strict Zod schema with a maximum length of 300 characters.
+4. Retrieve a consistent snapshot of the current match cycle.
+5. Construct structured context containing recorded scores, player statistics, deterministic player rankings, chase information, match results and recent deliveries.
+6. Send the structured context and question to Groq.
+7. Validate the structured AI response before returning the answer.
+
+### Grounding Strategy
+
+The AI assistant uses committed match facts rather than external knowledge. Player rankings and cricket statistics are calculated deterministically by the backend.
+
+The context excludes future scripted deliveries and includes only information available at the snapshot sequence.
+
+The assistant is instructed to refuse questions that cannot be answered using the supplied facts. Responses marked as unanswerable are replaced with a deterministic refusal.
+
+### Failure Handling
+
+- Invalid requests return HTTP 400.
+- Unauthenticated requests return HTTP 401.
+- Unauthorized roles return HTTP 403.
+- Unknown matches return HTTP 404.
+- Rate-limited requests return HTTP 429.
+- Provider failures and invalid AI responses return HTTP 503.
+
+AI inference is asynchronous and does not execute inside the simulation transaction or WebSocket broadcast pipeline.
+
+### Trade-offs and Limitations
+
+- Context contains aggregate statistics and the latest 12 deliveries rather than the complete historical delivery log.
+- Answers represent the match state at the time the snapshot was retrieved.
+- Structured output validation does not guarantee factual correctness.
+- Prompt instructions mitigate prompt injection but do not eliminate it.
+- Rate limiting is process-local and resets when the server restarts.
+- Multiple users can collectively exhaust the shared AI provider quota.
+- No vector database or external retrieval infrastructure is required for the current implementation.
+
+## Final Backend Production Benchmark
+
+**Date:** December 22, 2026
+
+**Environment:** Render production server with Supabase PostgreSQL.
+
+**Workload:** 50 concurrent WebSocket clients for 60 seconds, following integration of predictions, leaderboard, AI commentary, moderated chat and AI Q&A.
+
+| Metric | Result |
+|---|---:|
+| Concurrent clients | 50 |
+| Deliveries per client | 30 |
+| Expected messages | 1,500 |
+| Received messages | 1,500 |
+| Missing deliveries | 0 |
+| Sequence gaps | 0 |
+| Duplicate deliveries | 0 |
+| Unexpected disconnects | 0 |
+| Errors | 0 |
+| Missing timing metadata | 0 |
+| Average payload | 1.17 KiB |
+| Average end-to-end latency | 333.20 ms |
+| P50 end-to-end latency | 318 ms |
+| P95 end-to-end latency | 386 ms |
+| P99 end-to-end latency | 507 ms |
+| Maximum end-to-end latency | 507 ms |
+| Average post-commit latency | 101.73 ms |
+| Average database transaction latency | 231.47 ms |
+| Average snapshot preparation latency | 0.27 ms |
+| Deliveries exceeding 1 second | 0 |
+| Initial clock uncertainty | 89 ms |
+| Clock offset drift | 0.5 ms |
+
+**Verdict:** PASS — reliability, measurement validity and estimated end-to-end latency checks all satisfied.
+
+All 1,500 measured client deliveries arrived within one second during this benchmark.
+
+These results demonstrate performance under the tested conditions and do not constitute a universal latency guarantee. The clients were generated from a single load-testing machine, and sustained concurrent AI workloads were not independently established by this benchmark.
