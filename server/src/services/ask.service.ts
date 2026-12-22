@@ -11,6 +11,13 @@ import {
   buildMatchContext,
 } from "../engine/match-context.js";
 
+import {
+  getDeterministicAnswer,
+} from "../engine/deterministic-answer.js";
+
+import {
+  isNumericallyGrounded,
+} from "../engine/numeric-grounding.js";
 const answerResponseSchema = z.strictObject({
   answerable: z.boolean(),
   answer: z.string().trim().min(1).max(1000),
@@ -101,6 +108,14 @@ RESPONSE RULES:
   "answerable": boolean,
   "answer": string
 }
+
+- Express numerical statistics using digits.
+- Only report numerical values explicitly supported
+  by the supplied cricket facts.
+- Do not invent or estimate missing statistics.
+- Do not use internal sequence numbers or cycle IDs
+  as cricket statistics.
+- Do not introduce unsupported derived calculations.
 `;
 
 export function parseAnswerResponse(
@@ -130,6 +145,15 @@ export async function askMatchQuestion(
 
   const context = buildMatchContext(snapshot);
 
+  const deterministicAnswer = getDeterministicAnswer(
+  question,
+  context
+);
+
+if (deterministicAnswer !== null) {
+  return deterministicAnswer;
+}
+
   let raw: string;
 
   try {
@@ -154,12 +178,12 @@ export async function askMatchQuestion(
 
   const response = parseAnswerResponse(raw);
 
-  if (!response.answerable) {
-    return (
-      "I don't have enough information in the " +
-      "recorded match data to answer that question."
-    );
-  }
+if (
+  !response.answerable ||
+  !isNumericallyGrounded(response.answer, context)
+) {
+  return "I don't have enough information in the recorded match data to answer that question.";
+}
 
-  return response.answer;
+return response.answer;
 }

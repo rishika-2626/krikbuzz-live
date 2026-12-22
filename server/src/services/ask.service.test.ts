@@ -173,7 +173,7 @@ describe("askMatchQuestion", () => {
 
     const answer = await askMatchQuestion(
       "demo",
-      "Who is the top scorer?"
+      "Describe Rohan Mehta's batting performance."
     );
 
     expect(answer).toBe(
@@ -239,7 +239,10 @@ describe("askMatchQuestion", () => {
     );
 
     await expect(
-      askMatchQuestion("demo", "Current score?")
+      askMatchQuestion(
+  "demo",
+  "Describe the current match situation."
+)
     ).rejects.toMatchObject({
       statusCode: 503,
       message:
@@ -253,7 +256,10 @@ describe("askMatchQuestion", () => {
     );
 
     await expect(
-      askMatchQuestion("demo", "Current score?")
+      askMatchQuestion(
+  "demo",
+  "Describe the current match situation."
+)
     ).rejects.toMatchObject({
       statusCode: 503,
       message: "AI returned an invalid answer",
@@ -266,7 +272,10 @@ describe("askMatchQuestion", () => {
     );
 
     await expect(
-      askMatchQuestion("demo", "Current score?")
+      askMatchQuestion(
+  "demo",
+  "Describe the current match situation."
+)
     ).rejects.toBeInstanceOf(AskError);
 
     expect(
@@ -413,5 +422,106 @@ describe("askMatchQuestion", () => {
     expect(
       mockedGenerateText
     ).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("deterministic Q&A resilience", () => {
+  it("answers the top scorer without AI", async () => {
+    const answer = await askMatchQuestion(
+      "demo",
+      "Who is the top scorer?"
+    );
+
+    expect(answer).toContain("runs");
+
+    expect(
+      mockedGenerateText
+    ).not.toHaveBeenCalled();
+  });
+
+  it("answers the current score during an AI outage", async () => {
+    mockedGenerateText.mockRejectedValue(
+      new Error("Provider unavailable")
+    );
+
+    const answer = await askMatchQuestion(
+      "demo",
+      "What is the current score?"
+    );
+
+    expect(answer).toMatch(/\d+\/\d+/);
+
+    expect(
+      mockedGenerateText
+    ).not.toHaveBeenCalled();
+  });
+
+  it("answers leading wicket takers without AI", async () => {
+    const answer = await askMatchQuestion(
+      "demo",
+      "Who has taken the most wickets?"
+    );
+
+    expect(answer).toContain("wicket");
+
+    expect(
+      mockedGenerateText
+    ).not.toHaveBeenCalled();
+  });
+
+  it("delegates unusual questions to AI", async () => {
+    mockedGenerateText.mockResolvedValue(
+      JSON.stringify({
+        answerable: true,
+        answer: "The match is currently in progress.",
+      })
+    );
+
+    const answer = await askMatchQuestion(
+      "demo",
+      "Describe the current match situation."
+    );
+
+    expect(answer).toBe(
+      "The match is currently in progress."
+    );
+
+    expect(
+      mockedGenerateText
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses unsupported numerical claims", async () => {
+    mockedGenerateText.mockResolvedValue(
+      JSON.stringify({
+        answerable: true,
+        answer: "The batting team scored 999999 runs.",
+      })
+    );
+
+    const answer = await askMatchQuestion(
+      "demo",
+      "Describe the batting performance."
+    );
+
+    expect(answer).toBe(
+      "I don't have enough information in the recorded match data to answer that question."
+    );
+  });
+
+  it("retains failure handling for unusual questions", async () => {
+    mockedGenerateText.mockRejectedValue(
+      new Error("Provider unavailable")
+    );
+
+    await expect(
+      askMatchQuestion(
+        "demo",
+        "Describe the current match situation."
+      )
+    ).rejects.toMatchObject({
+      statusCode: 503,
+    });
   });
 });

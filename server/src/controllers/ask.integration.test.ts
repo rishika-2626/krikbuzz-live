@@ -31,8 +31,10 @@ const REFUSAL =
   "I don't have enough information in the " +
   "recorded match data to answer that question.";
 
+// Use an unrecognized question so that AI-specific
+// tests exercise the actual AI processing path.
 const QUESTION = {
-  question: "What is the current score?",
+  question: "Describe the current match situation.",
 };
 
 const ANSWER = "Mumbai Mavericks are 0 for 0.";
@@ -273,10 +275,12 @@ describe("POST /api/matches/:id/ask", () => {
     const token = await createTestUser();
 
     const response = await ask(token, {
-      question: "  What is the score?  ",
+      question: "  Describe the current match situation.  ",
     });
 
     expect(response.status).toBe(200);
+
+    expect(mockedGenerateText).toHaveBeenCalledTimes(1);
 
     const options =
       mockedGenerateText.mock.calls[0][0];
@@ -284,7 +288,7 @@ describe("POST /api/matches/:id/ask", () => {
     const payload = JSON.parse(options.userPrompt);
 
     expect(payload.question).toBe(
-      "What is the score?"
+      "Describe the current match situation."
     );
   });
 
@@ -294,6 +298,8 @@ describe("POST /api/matches/:id/ask", () => {
     const response = await ask(token);
 
     expect(response.status).toBe(200);
+
+    expect(mockedGenerateText).toHaveBeenCalledTimes(1);
 
     const options =
       mockedGenerateText.mock.calls[0][0];
@@ -422,5 +428,88 @@ describe("POST /api/matches/:id/ask", () => {
     expect(response.status).toBe(429);
 
     expect(mockedGenerateText).toHaveBeenCalledTimes(3);
+  });
+
+  // --------------------------------------------
+  // Deterministic Q&A and numerical grounding
+  // --------------------------------------------
+
+  it("answers common score questions during an AI outage", async () => {
+    const token = await createTestUser();
+
+    mockedGenerateText.mockRejectedValue(
+      new Error("Provider unavailable")
+    );
+
+    const response = await ask(token, {
+      question: "What is the current score?",
+    });
+
+    expect(response.status).toBe(200);
+
+    expect(response.body).toEqual({
+      answer: "Mumbai Mavericks are 0/0 after 0.0 overs.",
+    });
+
+    expect(response.headers["cache-control"]).toBe(
+      "no-store"
+    );
+
+    expect(mockedGenerateText).not.toHaveBeenCalled();
+  });
+
+  it("refuses AI answers containing unsupported numerical claims", async () => {
+    const token = await createTestUser();
+
+    mockedGenerateText.mockResolvedValue(
+      JSON.stringify({
+        answerable: true,
+        answer: "Mumbai Mavericks scored 999999 runs.",
+      })
+    );
+
+    const response = await ask(token, {
+      question: "Describe the batting performance.",
+    });
+
+    expect(response.status).toBe(200);
+
+    expect(response.body).toEqual({
+      answer: REFUSAL,
+    });
+
+    expect(mockedGenerateText).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies rate limits to deterministic questions", async () => {
+    const token = await createTestUser();
+
+    for (let i = 0; i < 3; i++) {
+      const response = await ask(token, {
+        question: "Who is the top scorer?",
+      });
+
+      expect(response.status).toBe(200);
+
+      expect(response.body).toEqual({
+        answer: "No player has scored any runs yet.",
+      });
+
+      expect(
+        response.headers["x-ratelimit-remaining"]
+      ).toBe(String(2 - i));
+    }
+
+    const blocked = await ask(token, {
+      question: "Who is the top scorer?",
+    });
+
+    expect(blocked.status).toBe(429);
+
+    expect(
+      Number(blocked.headers["retry-after"])
+    ).toBeGreaterThan(0);
+
+    expect(mockedGenerateText).not.toHaveBeenCalled();
   });
 });
