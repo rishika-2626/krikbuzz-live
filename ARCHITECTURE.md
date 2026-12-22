@@ -276,3 +276,46 @@ Clock estimates were consistent, with an initial estimated uncertainty of 91 ms.
 Benchmark verdict: PASS for reliability, measurement validity and estimated end-to-end latency.
 
 Limitations: This benchmark represents a single 60-second run from one client machine under observed network conditions. It does not guarantee universal sub-second latency or establish performance under heavy concurrent prediction submission and settlement workloads.
+
+## Realtime Chat and AI Moderation
+
+Chat messages are submitted through an authenticated REST endpoint and delivered through the existing match WebSocket connection.
+
+### Message lifecycle
+
+1. Authenticate the user and verify the FAN role.
+2. Enforce a sliding-window rate limit of five attempts per ten seconds per user.
+3. Validate the message body and match existence.
+4. Classify the message using Groq AI moderation.
+5. Persist approved messages in PostgreSQL.
+6. Broadcast the persisted message to connected match subscribers.
+
+Abusive messages return HTTP 422. Rate-limited requests return HTTP 429 with a Retry-After header. Moderation failures return HTTP 503, ensuring fail-closed behaviour.
+
+Chat events use independent UUIDs rather than cricket ball sequence numbers. Recent chat history is available through a bounded REST endpoint returning up to 50 messages.
+
+### Trade-offs and limitations
+
+- Rate limiting is in-memory and designed for a single server instance.
+- AI moderation may produce false positives or false negatives.
+- Prompt-injection resistance is not a complete security guarantee.
+- Chat availability depends on the AI provider's availability and quota.
+- Slow or replaying WebSocket clients may miss chat events and recover recent messages through the history endpoint.
+- Database persistence and WebSocket broadcasting are not atomic.
+
+### Production regression benchmark — December 22, 2026
+
+- Concurrent WebSocket clients: 50
+- Duration: 60 seconds
+- Expected and received deliveries: 1,500
+- Missing deliveries, sequence gaps, duplicates and disconnects: 0
+- Average corrected end-to-end latency: 337.73 ms
+- P95 latency: 402.5 ms
+- P99 latency: 435.5 ms
+- Maximum latency: 452.5 ms
+- Deliveries exceeding or reaching one second: 0
+- Average payload: 1.25 KiB
+- Clock synchronization uncertainty: approximately 91.5 ms
+- Overall verdict: PASS
+
+This benchmark verifies the deployed cricket delivery path after chat integration. It does not establish performance under sustained concurrent AI moderation traffic.

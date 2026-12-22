@@ -187,3 +187,15 @@ Average estimated end-to-end latency was 323.18 ms, P95 was 359 ms, and maximum 
 - No AI requests are required during live ball delivery.
 - Structural validation and keyword checks do not
   guarantee complete factual accuracy.
+
+  ### Day 2 — AI Chat Moderation
+
+AI assistance was used to design and implement structured chat moderation, response validation, sliding-window rate limiting, chat persistence, WebSocket broadcasting and automated tests.
+
+The moderation service uses Groq with the openai/gpt-oss-20b model. User messages are treated as untrusted data, and model responses are validated using Zod.
+
+Six real moderation test cases were executed, covering positive reactions, sporting criticism, personal abuse, threats and prompt injection containing abuse. All six passed, with an average response latency of approximately 517 ms.
+
+Automated tests use mocked AI responses to avoid consuming API quota and to verify deterministic failure handling.
+
+A production regression benchmark after chat deployment successfully delivered all 1,500 expected cricket events to 50 concurrent clients, with a maximum estimated end-to-end latency of 452.5 ms.
