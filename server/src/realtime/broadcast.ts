@@ -2,7 +2,7 @@
 import WebSocket from "ws";
 
 import type { BallEvent } from "../types/ball.types.js";
-
+import type { ChatEvent } from "../types/chat.types.js";
 // --------------------------------------------------
 // Serialized delivery
 // --------------------------------------------------
@@ -325,3 +325,50 @@ export async function sendReplayBatch(
 
   return true;
 }
+
+
+export function broadcastChatMessage(
+  event: ChatEvent
+): void {
+  const room = subscribers.get(event.matchId);
+
+  if (!room || room.size === 0) {
+    return;
+  }
+
+  // Serialize once for all connected clients.
+  const payload = JSON.stringify(event);
+  const byteLength = Buffer.byteLength(payload);
+
+  for (const subscriber of room.values()) {
+    const socket = subscriber.socket;
+
+    if (socket.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+
+    // Avoid interfering with historical ball replay.
+    if (subscriber.replaying) {
+      continue;
+    }
+
+    if (
+      socket.bufferedAmount + byteLength >
+      MAX_BUFFERED_BYTES
+    ) {
+      // Prioritize cricket ball delivery over chat.
+      continue;
+    }
+
+    try {
+      socket.send(payload, (error) => {
+        if (error) {
+          socket.terminate();
+        }
+      });
+    } catch {
+      socket.terminate();
+    }
+  }
+}
+
