@@ -51,6 +51,10 @@ export function useLiveMatch(matchId: string) {
     let socket: WebSocket | null = null;
 
     let lastMessageAt = Date.now();
+    let lastBallAt = Date.now();
+    let livePhase = false;
+    let initializing = false;
+    let offline = !navigator.onLine;
 
     let lastSeq = 0;
 
@@ -162,7 +166,7 @@ export function useLiveMatch(matchId: string) {
 
     function scheduleRefreshRetry() {
       if (
-        !active ||
+        !active || offline ||
         refreshRetryTimer !== undefined
       ) {
         return;
@@ -182,7 +186,7 @@ export function useLiveMatch(matchId: string) {
     // --------------------------------------------------
 
     async function refreshSnapshot() {
-      if (!active || refreshing) {
+      if (!active || offline || refreshing) {
         return;
       }
 
@@ -275,7 +279,7 @@ export function useLiveMatch(matchId: string) {
 
     function scheduleReconnect() {
       if (
-        !active ||
+        !active || offline ||
         reconnectTimer !== undefined
       ) {
         return;
@@ -302,14 +306,16 @@ export function useLiveMatch(matchId: string) {
     // --------------------------------------------------
 
     function connect() {
-      if (!active) return;
+      if (!active || offline || socket) return;
 
       const ws = new WebSocket(
         createMatchSocketUrl(matchId, lastSeq)
       );
 
       socket = ws;
+      livePhase = false;
       lastMessageAt = Date.now();
+      lastBallAt = lastMessageAt;
 
       let replayComplete = false;
 
@@ -346,6 +352,8 @@ export function useLiveMatch(matchId: string) {
             }
 
             replayComplete = true;
+            livePhase = true;
+            lastBallAt = Date.now();
             reconnectAttempts = 0;
 
             setConnectionStatus("connected");
@@ -421,6 +429,7 @@ export function useLiveMatch(matchId: string) {
           // Advance the received cursor before
           // processing the displayed state.
           lastSeq = seq;
+          lastBallAt = Date.now();
 
           if (ball.update !== undefined) {
             processLiveUpdate(
@@ -462,7 +471,8 @@ export function useLiveMatch(matchId: string) {
     // --------------------------------------------------
 
     async function initialize() {
-      if (!active) return;
+      if (!active || offline || initializing || currentSnapshot) return;
+      initializing = true;
 
       try {
         const snapshot = await fetchMatch(
@@ -490,6 +500,7 @@ export function useLiveMatch(matchId: string) {
         );
 
         setLoading(false);
+        if (offline) return;
         setConnectionStatus("reconnecting");
 
         const delay = Math.min(
@@ -504,6 +515,44 @@ export function useLiveMatch(matchId: string) {
 
           void initialize();
         }, delay);
+      } finally {
+        initializing = false;
+      }
+    }
+
+    function clearRetryTimers() {
+      clearTimeout(reconnectTimer);
+      clearTimeout(initialRetryTimer);
+      clearTimeout(refreshRetryTimer);
+      reconnectTimer = initialRetryTimer = refreshRetryTimer = undefined;
+    }
+
+    function handleOffline() {
+      if (!active) return;
+      offline = true;
+      clearRetryTimers();
+      const staleSocket = socket;
+      socket = null;
+      staleSocket?.close();
+      setConnectionStatus("disconnected");
+      if (!currentSnapshot) {
+        setLoading(false);
+        setError("You are offline. Waiting for network connection.");
+      }
+    }
+
+    function handleOnline() {
+      if (!active || !offline) return;
+      offline = false;
+      clearRetryTimers();
+      reconnectAttempts = initialAttempts = 0;
+      setConnectionStatus("reconnecting");
+      if (currentSnapshot) {
+        connect();
+        if (needsRecovery()) void refreshSnapshot();
+      } else {
+        setLoading(true);
+        void initialize();
       }
     }
 
@@ -512,7 +561,7 @@ export function useLiveMatch(matchId: string) {
     // --------------------------------------------------
 
     const watchdogTimer = setInterval(() => {
-      if (!active || !socket) {
+      if (!active || offline || !socket) {
         return;
       }
 
@@ -524,7 +573,7 @@ export function useLiveMatch(matchId: string) {
       }
 
       const inactiveFor =
-        Date.now() - lastMessageAt;
+        Date.now() - (livePhase ? lastBallAt : lastMessageAt);
 
       if (
         inactiveFor >= INACTIVITY_TIMEOUT_MS
@@ -548,7 +597,10 @@ export function useLiveMatch(matchId: string) {
       }
     }, WATCHDOG_INTERVAL_MS);
 
-    void initialize();
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    if (offline) handleOffline();
+    else void initialize();
 
     // --------------------------------------------------
     // Cleanup
@@ -558,6 +610,8 @@ export function useLiveMatch(matchId: string) {
       active = false;
 
       clearInterval(watchdogTimer);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
 
       controller.abort();
 
