@@ -30,6 +30,18 @@ enum WicketType {
   HIT_WICKET
 }
 
+enum PredictionBucket {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum PredictionStatus {
+  PENDING
+  SETTLED
+  VOID
+}
+
 // ==================== AUTHENTICATION ====================
 
 model User {
@@ -40,6 +52,8 @@ model User {
   role         Role     @default(FAN)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  predictions Prediction[]
 
   @@map("users")
 }
@@ -60,6 +74,7 @@ model Match {
 
   balls       Ball[]
   scriptBalls ScriptBall[]
+  predictions Prediction[]
 
   @@map("matches")
 }
@@ -113,4 +128,34 @@ model Ball {
   @@id([matchId, seq])
   @@index([matchId, cycle, seq])
   @@map("balls")
+}
+
+// ==================== OVER PREDICTIONS ====================
+
+model Prediction {
+  id      String @id @default(uuid())
+  userId  String
+  matchId String
+
+  cycle   Int
+  innings Int
+  over    Int
+
+  bucket PredictionBucket
+  status PredictionStatus @default(PENDING)
+
+  actualRuns   Int?
+  actualBucket PredictionBucket?
+  points       Int?
+
+  createdAt DateTime  @default(now())
+  settledAt DateTime?
+
+  user  User  @relation(fields: [userId], references: [id])
+  match Match @relation(fields: [matchId], references: [id])
+
+  @@unique([userId, matchId, cycle, innings, over])
+  @@index([matchId, cycle, innings, over, status])
+  @@index([matchId, status, userId])
+  @@map("predictions")
 }
