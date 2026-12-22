@@ -65,8 +65,8 @@ function TeamScore({
             sm:text-base
             ${
               variant === "blue"
-                ? "border-blue-500/20 bg-blue-500/15 text-blue-300"
-                : "border-amber-500/20 bg-amber-500/15 text-amber-300"
+                ? "border-blue-500/20 bg-blue-500/15 text-blue-800 dark:text-blue-300"
+                : "border-amber-500/20 bg-amber-500/15 text-amber-800 dark:text-amber-300"
             }`}
         >
           {getTeamInitials(team)}

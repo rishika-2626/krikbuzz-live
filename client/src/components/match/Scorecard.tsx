@@ -455,8 +455,8 @@ export default function Scorecard({
                       rounded-lg text-xs font-bold
                       ${
                         team.innings === 1
-                          ? "bg-blue-500/15 text-blue-300"
-                          : "bg-amber-500/15 text-amber-300"
+                          ? "bg-blue-500/15 text-blue-800 dark:text-blue-300"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-400"
                       }`}
                   >
                     {getTeamInitials(team.team)}

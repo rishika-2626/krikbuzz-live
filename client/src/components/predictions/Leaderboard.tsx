@@ -44,11 +44,11 @@ function RankIndicator({
 }) {
   const color =
     rank === 1
-      ? "text-amber-400"
+      ? "text-amber-800 dark:text-amber-400"
       : rank === 2
-        ? "text-slate-300"
+        ? "text-slate-600 dark:text-slate-300"
         : rank === 3
-          ? "text-orange-400"
+          ? "text-orange-800 dark:text-orange-400"
           : "text-app-muted";
 
   return (
