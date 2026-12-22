@@ -1,4 +1,10 @@
+
 import { useLiveMatch } from "./hooks/useLiveMatch";
+
+import Header from "./components/layout/Header";
+import Footer from "./components/layout/Footer";
+import LoadingState from "./components/ui/LoadingState";
+import ErrorState from "./components/ui/ErrorState";
 
 export default function App() {
   const {
@@ -9,94 +15,155 @@ export default function App() {
   } = useLiveMatch("demo");
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white p-6 sm:p-8">
-      <div className="mx-auto max-w-3xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold text-emerald-400">
-            Krikbuzz Live
+    <div className="flex min-h-screen flex-col bg-app-bg text-app-text">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only
+          focus:fixed focus:left-4 focus:top-4
+          focus:z-50 focus:rounded-lg
+          focus:bg-app-primary focus:px-4
+          focus:py-2 focus:text-app-bg"
+      >
+        Skip to main content
+      </a>
+
+      <Header connectionStatus={connectionStatus} />
+
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-7xl
+          flex-1 px-4 py-6 sm:px-6
+          sm:py-8 lg:px-8"
+      >
+        <div className="mb-6">
+          <p
+            className="text-xs font-semibold
+              uppercase tracking-widest
+              text-app-primary"
+          >
+            Match Centre
+          </p>
+
+          <h1
+            className="mt-1 text-2xl font-bold
+              tracking-tight sm:text-3xl"
+          >
+            Live Cricket
           </h1>
 
-          <span
-            role="status"
-            className={`rounded-full px-3 py-1 text-sm ${
-              connectionStatus === "connected"
-                ? "bg-emerald-500/15 text-emerald-400"
-                : "bg-amber-500/15 text-amber-400"
-            }`}
-          >
-            {connectionStatus === "connected"
-              ? "● Connected"
-              : connectionStatus}
-          </span>
+          <p className="mt-1 text-sm text-app-muted">
+            Real-time scores, commentary and predictions.
+          </p>
         </div>
 
-        {loading && (
-          <p className="mt-6 text-slate-400">
-            Loading match...
-          </p>
-        )}
+        {loading && !match && <LoadingState />}
 
         {error && (
-          <p className="mt-4 text-red-400" role="alert">
-            {error}
-          </p>
+          <div className="mb-5">
+            <ErrorState
+              message={error}
+              onRetry={
+                !match
+                  ? () => window.location.reload()
+                  : undefined
+              }
+            />
+          </div>
         )}
 
         {match && (
-          <div className="mt-6 space-y-4">
-            <h2 className="text-xl font-semibold">
+          <section
+            aria-label="Live match scoreboard"
+            className="rounded-2xl border
+              border-app-border bg-app-surface
+              p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                className={`inline-flex items-center
+                  gap-2 rounded-full px-3 py-1
+                  text-xs font-semibold
+                  ${
+                    match.status === "LIVE"
+                      ? "bg-emerald-500/10 text-app-primary"
+                      : "bg-app-elevated text-app-muted"
+                  }`}
+              >
+                {match.status === "LIVE" && (
+                  <span
+                    aria-hidden="true"
+                    className="size-2 rounded-full bg-app-primary"
+                  />
+                )}
+
+                {match.status === "LIVE"
+                  ? "LIVE"
+                  : "COMPLETED"}
+              </span>
+
+              <span className="text-xs text-app-muted">
+                Simulated T20 · Demo match
+              </span>
+            </div>
+
+            <h2 className="mt-4 text-lg font-semibold sm:text-xl">
               {match.teamA} vs {match.teamB}
             </h2>
 
-            {match.innings.map((innings) => (
-              <div
-                key={innings.innings}
-                className="rounded-xl bg-slate-900 p-5"
-              >
-                <p className="text-slate-400">
-                  {innings.battingTeam}
-                </p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {match.innings.map((innings) => (
+                <div
+                  key={innings.innings}
+                  className="rounded-xl border
+                    border-app-border bg-app-elevated p-4"
+                >
+                  <p className="text-sm text-app-muted">
+                    {innings.battingTeam}
+                  </p>
 
-                <p className="mt-2 text-4xl font-bold tabular-nums">
-                  {innings.score.runs}/{innings.score.wickets}
-                </p>
+                  <p
+                    className="mt-2 text-4xl font-bold
+                      tracking-tight tabular-nums"
+                  >
+                    {innings.score.runs}/
+                    {innings.score.wickets}
+                  </p>
 
-                <p className="mt-1 text-sm text-slate-400">
-                  {innings.score.overs} overs
-                  {" · "}
-                  CRR: {innings.score.runRate.toFixed(2)}
-                </p>
-              </div>
-            ))}
+                  <p className="mt-2 text-sm text-app-muted">
+                    {innings.score.overs} overs
+                    {" · "}
+                    CRR: {innings.score.runRate.toFixed(2)}
+                  </p>
+                </div>
+              ))}
+            </div>
 
             {match.lastBall && (
-              <div className="rounded-xl border border-slate-800 p-4">
-                <p className="text-sm text-slate-400">
+              <div className="mt-5 border-t border-app-border pt-4">
+                <p className="text-xs text-app-muted">
                   Latest delivery
                 </p>
 
-                <p className="mt-2">
+                <p className="mt-1 text-sm font-medium">
                   {match.lastBall.bowler} to{" "}
                   {match.lastBall.striker}
                 </p>
 
-                <p className="mt-1 font-semibold text-emerald-400">
-                  {match.lastBall.wicketType
-                    ? `Wicket — ${match.lastBall.wicketType}`
-                    : `${match.lastBall.batRuns + match.lastBall.extraRuns} run(s)`}
-                  {match.lastBall.extraType
-                    ? ` (${match.lastBall.extraType})`
-                    : ""}
+                <p className="mt-1 text-sm text-app-primary">
+                  {match.lastBall.commentary ??
+                    `${match.lastBall.batRuns + match.lastBall.extraRuns} run(s)`}
                 </p>
               </div>
             )}
 
-            <p className="text-xs text-slate-500">
-              Cycle: {match.cycle} | Sequence: {match.lastSeq}
+            <p className="mt-4 text-xs text-app-muted">
+              Cycle {match.cycle} · Sequence {match.lastSeq}
             </p>
-          </div>
+          </section>
         )}
-      </div>
-    </main>
+      </main>
+
+      <Footer />
+    </div>
   );
 }
