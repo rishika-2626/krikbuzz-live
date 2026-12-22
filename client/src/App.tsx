@@ -8,6 +8,7 @@ import LoadingState from "./components/ui/LoadingState";
 import ErrorState from "./components/ui/ErrorState";
 
 import LiveScoreboard from "./components/match/LiveScoreboard";
+import CommentaryFeed from "./components/match/CommentaryFeed";
 
 export default function App() {
   const {
@@ -72,10 +73,17 @@ export default function App() {
         )}
 
         {match && (
-          <LiveScoreboard
-            match={match}
-            connectionStatus={connectionStatus}
-          />
+          <div className="space-y-5">
+            <LiveScoreboard
+              match={match}
+              connectionStatus={connectionStatus}
+            />
+
+            <CommentaryFeed
+              balls={match.recentBalls}
+              connectionStatus={connectionStatus}
+            />
+          </div>
         )}
       </main>
 
