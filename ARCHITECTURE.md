@@ -399,3 +399,61 @@ AI inference is asynchronous and does not execute inside the simulation transact
 All 1,500 measured client deliveries arrived within one second during this benchmark.
 
 These results demonstrate performance under the tested conditions and do not constitute a universal latency guarantee. The clients were generated from a single load-testing machine, and sustained concurrent AI workloads were not independently established by this benchmark.
+
+## AI Resilience and Grounding
+
+### Hybrid Chat Moderation
+
+Chat moderation uses a three-stage decision pipeline:
+
+- **SAFE:** Messages that do not trigger local moderation rules are accepted without an external AI request.
+- **BLOCK:** Explicit abusive patterns are rejected locally with HTTP 422.
+- **REVIEW:** Potentially abusive or ambiguous messages are evaluated by the Groq AI moderation service.
+
+If the AI provider becomes unavailable, locally accepted messages continue to work, explicitly blocked messages remain rejected, and messages requiring AI review receive HTTP 503.
+
+This reduces external API dependency, latency and token consumption.
+
+**Trade-off:** Local pattern matching cannot detect every form of abuse, contextual harassment or deliberate evasion. A locally accepted message is not guaranteed to be harmless. A production-scale implementation would require more comprehensive moderation.
+
+### Deterministic Match Q&A
+
+Common statistical questions are answered directly from the authoritative match snapshot, including:
+
+- Current score
+- Top run scorer
+- Leading wicket taker
+- Current innings wickets
+- Chase target
+- Remaining runs and deliveries
+- Match result
+
+Unrecognized questions are delegated to the AI provider with structured, recorded match facts.
+
+Common statistical questions remain available during AI provider outages.
+
+### Numerical Grounding
+
+AI-generated answers undergo numerical validation before being returned to the user.
+
+Numerical values are checked against recorded batting, bowling, innings, chase, result and recent delivery statistics. Internal sequence numbers and cycle identifiers are excluded from the supported numerical values.
+
+Answers containing unsupported numerical values are replaced with a standard insufficient-information response.
+
+**Trade-off:** Numerical membership validation does not guarantee semantic correctness. A supported statistic may still be attributed to the wrong player, and numbers expressed as words may bypass validation. Deterministic answers provide stronger factual guarantees for supported question types.
+
+### Prediction Over-Numbering Contract
+
+The prediction API and serialized ball events use the same zero-based over indices:
+
+- Valid API indices: 0–19.
+- User-facing over numbers: 1–20.
+- Over numbering resets to 0 at the start of each innings.
+- Predictions are locked when the first delivery of the corresponding over is committed.
+- Prediction uniqueness includes the match cycle, innings and over index.
+
+The frontend converts an over index to a display number by adding one, while retaining the original index in API requests.
+
+This convention is a documented implementation assumption pending clarification from the challenge organizers.
+
+Regression tests cover valid and invalid indices, prediction locking, next-over eligibility, innings transitions and the final T20 over.

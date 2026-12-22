@@ -223,3 +223,33 @@ Developer verification:
 - Recorded an average end-to-end latency of 333.2 ms and a maximum of 507 ms.
 
 Known limitations include shared AI provider quotas, process-local rate limiting, limited historical context and the absence of independent semantic verification for every generated answer.
+
+## Day 2 — AI Resilience and Contract Verification
+
+**Date:** December 22, 2026
+
+### AI-assisted development
+
+- Designed a hybrid local and AI-based chat moderation pipeline.
+- Implemented deterministic responses for common cricket statistics.
+- Added numerical grounding validation for AI-generated answers.
+- Developed unit and integration tests for provider outages, unsupported statistics and deterministic responses.
+- Extended prediction integration tests to verify zero-based over numbering and innings boundaries.
+- Used AI assistance to diagnose regression test failures caused by changes in question routing.
+
+### Developer verification
+
+- Executed local unit and integration tests.
+- Verified that common match questions bypass the external AI provider.
+- Verified that messages accepted by local moderation remain available during provider outages.
+- Verified that unsupported numerical claims produce a standard refusal.
+- Verified that authentication and rate-limiting behavior remain unchanged.
+- Verified prediction numbering consistency with serialized ball events.
+
+### Design decisions and limitations
+
+- Local moderation reduces provider dependency but cannot guarantee comprehensive abuse detection.
+- Numerical grounding is a defensive validation layer rather than complete factual verification.
+- Deterministic answers are preferred wherever authoritative match statistics are sufficient.
+- Zero-based over numbering is retained consistently across backend interfaces.
+- No database schema changes were required for these improvements.
