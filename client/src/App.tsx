@@ -11,6 +11,9 @@ import LiveScoreboard from "./components/match/LiveScoreboard";
 import CommentaryFeed from "./components/match/CommentaryFeed";
 import Scorecard from "./components/match/Scorecard";
 
+import PredictionCard from "./components/predictions/PredictionCard";
+import Leaderboard from "./components/predictions/Leaderboard";
+
 export default function App() {
   const {
     match,
@@ -80,11 +83,13 @@ export default function App() {
               connectionStatus={connectionStatus}
             />
 
-            <div
-              className="grid items-start gap-5
-                lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
-            >
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
               <div className="min-w-0 space-y-5">
+                <PredictionCard
+                  match={match}
+                  connectionStatus={connectionStatus}
+                />
+
                 <CommentaryFeed
                   balls={match.recentBalls}
                   connectionStatus={connectionStatus}
@@ -95,6 +100,12 @@ export default function App() {
                 <Scorecard
                   key={`${match.id}-${match.cycle}`}
                   match={match}
+                />
+
+                <Leaderboard
+                  key={match.id}
+                  match={match}
+                  connectionStatus={connectionStatus}
                 />
               </div>
             </div>
