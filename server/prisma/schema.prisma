@@ -53,7 +53,8 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  predictions Prediction[]
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
 
   @@map("users")
 }
@@ -72,9 +73,10 @@ model Match {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  balls       Ball[]
-  scriptBalls ScriptBall[]
-  predictions Prediction[]
+  balls        Ball[]
+  scriptBalls  ScriptBall[]
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
 
   @@map("matches")
 }
@@ -158,4 +160,19 @@ model Prediction {
   @@index([matchId, cycle, innings, over, status])
   @@index([matchId, status, userId])
   @@map("predictions")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  matchId   String
+  userId    String
+  text      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@index([matchId, createdAt])
+  @@index([userId, createdAt])
+  @@map("chat_messages")
 }
