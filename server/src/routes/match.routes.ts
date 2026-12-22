@@ -25,6 +25,10 @@ import {
 } from "../controllers/chat.controller.js";
 
 import {
+  askQuestion,
+} from "../controllers/ask.controller.js";
+
+import {
   requireAuth,
 } from "../middleware/auth.middleware.js";
 
@@ -36,7 +40,13 @@ import {
   chatRateLimit,
 } from "../middleware/chat-rate-limit.middleware.js";
 
+import {
+  askRateLimit,
+} from "../middleware/ask-rate-limit.middleware.js";
+
 const router = Router();
+
+// Public endpoints
 
 router.get("/", getMatches);
 
@@ -45,6 +55,8 @@ router.get("/:id/balls", getBalls);
 router.get("/:id/leaderboard", getLeaderboard);
 
 router.get("/:id/chat", getChatHistory);
+
+// Fan endpoints
 
 router.post(
   "/:id/predictions",
@@ -62,11 +74,23 @@ router.post(
 );
 
 router.post(
+  "/:id/ask",
+  requireAuth,
+  requireRole("FAN"),
+  askRateLimit,
+  askQuestion
+);
+
+// Admin endpoints
+
+router.post(
   "/:id/simulate",
   requireAuth,
   requireRole("ADMIN"),
   simulateMatch
 );
+
+// Match details
 
 router.get("/:id", getMatch);
 
