@@ -452,13 +452,15 @@ export default function LiveChat({
               </div>
             )
           ) : (
-            <ol
-              role="log"
-              aria-label="Live chat messages"
-              aria-live="polite"
-              aria-relevant="additions"
-              className="space-y-4"
-            >
+
+            
+            <div
+  role="log"
+  aria-label="Live chat messages"
+  aria-live="polite"
+  aria-relevant="additions"
+>
+  <ol className="space-y-4">
               {messages.map((message) => (
                 <ChatMessageItem
                   key={message.id}
@@ -466,7 +468,8 @@ export default function LiveChat({
                   currentUserId={user?.id}
                 />
               ))}
-            </ol>
+              </ol>
+</div>
           )}
         </div>
 
