@@ -11,7 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:seed": "tsx src/scripts/seed-demo.ts",
-    "test:load": "tsx src/scripts/load-test.ts"
+    "test:load": "tsx src/scripts/load-test.ts",
+    "ai:commentary": "tsx src/scripts/generate-commentary.ts",
+    "ai:commentary:preview": "tsx src/scripts/generate-commentary.ts --dry-run",
+    "ai:commentary:export": "tsx src/scripts/transfer-commentary.ts export",
+    "ai:commentary:import": "tsx src/scripts/transfer-commentary.ts import"
   },
   "keywords": [],
   "author": "",

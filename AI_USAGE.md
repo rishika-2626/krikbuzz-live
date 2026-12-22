@@ -172,3 +172,18 @@ The final production benchmark achieved zero delivery loss, zero duplicates, zer
 The production benchmark received all 1,500 expected messages without losses, duplicates, sequence gaps or unexpected disconnects.
 
 Average estimated end-to-end latency was 323.18 ms, P95 was 359 ms, and maximum latency was 569 ms. All benchmark checks passed.
+
+### AI Commentary Quality Assurance
+
+- Generated commentary for 245 scripted deliveries
+  using Groq's openai/gpt-oss-20b model.
+- Used structured JSON and Zod response validation.
+- Implemented resumable generation and rate-limit pacing.
+- Inspected generated commentary for factual accuracy.
+- Identified and corrected unsupported cumulative
+  statistics, incorrect wicket attribution, and
+  incorrect extras descriptions.
+- Retained deterministic fallback commentary.
+- No AI requests are required during live ball delivery.
+- Structural validation and keyword checks do not
+  guarantee complete factual accuracy.
