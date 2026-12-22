@@ -9,6 +9,7 @@ import ErrorState from "./components/ui/ErrorState";
 
 import LiveScoreboard from "./components/match/LiveScoreboard";
 import CommentaryFeed from "./components/match/CommentaryFeed";
+import Scorecard from "./components/match/Scorecard";
 
 export default function App() {
   const {
@@ -79,10 +80,24 @@ export default function App() {
               connectionStatus={connectionStatus}
             />
 
-            <CommentaryFeed
-              balls={match.recentBalls}
-              connectionStatus={connectionStatus}
-            />
+            <div
+              className="grid items-start gap-5
+                lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
+            >
+              <div className="min-w-0 space-y-5">
+                <CommentaryFeed
+                  balls={match.recentBalls}
+                  connectionStatus={connectionStatus}
+                />
+              </div>
+
+              <div className="min-w-0 space-y-5">
+                <Scorecard
+                  key={`${match.id}-${match.cycle}`}
+                  match={match}
+                />
+              </div>
+            </div>
           </div>
         )}
       </main>
