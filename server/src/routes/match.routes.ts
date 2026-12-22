@@ -16,6 +16,10 @@ import {
 } from "../controllers/leaderboard.controller.js";
 
 import {
+  simulateMatch,
+} from "../controllers/simulation.controller.js";
+
+import {
   requireAuth,
 } from "../middleware/auth.middleware.js";
 
@@ -36,6 +40,13 @@ router.post(
   requireAuth,
   requireRole("FAN"),
   createPrediction
+);
+
+router.post(
+  "/:id/simulate",
+  requireAuth,
+  requireRole("ADMIN"),
+  simulateMatch
 );
 
 router.get("/:id", getMatch);

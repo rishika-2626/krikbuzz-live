@@ -496,3 +496,41 @@ describe("Prediction API", () => {
   });
 
 });
+
+
+
+describe("Admin Simulation API", () => {
+  const simulateEndpoint =
+    "/api/matches/demo/simulate";
+
+  it("rejects unauthenticated simulation requests", async () => {
+    const response = await request(app)
+      .post(simulateEndpoint);
+
+    expect(response.status).toBe(401);
+  });
+
+  it("prevents fans from triggering simulation", async () => {
+    const response = await request(app)
+      .post(simulateEndpoint)
+      .set("Authorization", `Bearer ${fanToken}`);
+
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 404 for an unsupported match", async () => {
+    const response = await request(app)
+      .post("/api/matches/nonexistent/simulate")
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 503 when the simulator is unavailable", async () => {
+    const response = await request(app)
+      .post(simulateEndpoint)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(503);
+  });
+});
