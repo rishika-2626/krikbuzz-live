@@ -41,7 +41,7 @@ function BattingTable({
       role="region"
       aria-label="Batting statistics table"
       tabIndex={0}
-      className="overflow-x-auto"
+      className="relative overflow-x-auto"
     >
       <table className="w-full min-w-[440px] text-left text-sm">
         <caption className="sr-only">
@@ -163,7 +163,7 @@ function BowlingTable({
       role="region"
       aria-label="Bowling statistics table"
       tabIndex={0}
-      className="overflow-x-auto"
+      className="relative overflow-x-auto"
     >
       <table className="w-full min-w-[440px] text-left text-sm">
         <caption className="sr-only">
