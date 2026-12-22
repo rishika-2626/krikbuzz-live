@@ -14,12 +14,24 @@ import Scorecard from "./components/match/Scorecard";
 import PredictionCard from "./components/predictions/PredictionCard";
 import Leaderboard from "./components/predictions/Leaderboard";
 
+import LiveChat from "./components/chat/LiveChat";
+
+import { useAuth } from "./context/AuthContext";
+
 export default function App() {
+  const { user } = useAuth();
+
   const {
     match,
     loading,
     error,
     connectionStatus,
+
+    chatMessages,
+    chatLoading,
+    chatError,
+    addChatMessage,
+    retryChat,
   } = useLiveMatch("demo");
 
   return (
@@ -55,7 +67,8 @@ export default function App() {
           </h1>
 
           <p className="mt-1 text-sm text-app-muted">
-            Real-time scores, commentary and predictions.
+            Real-time scores, commentary,
+            predictions and fan conversations.
           </p>
         </div>
 
@@ -93,6 +106,17 @@ export default function App() {
                 <CommentaryFeed
                   balls={match.recentBalls}
                   connectionStatus={connectionStatus}
+                />
+
+                <LiveChat
+                  key={`${match.id}:${user?.id ?? "guest"}`}
+                  matchId={match.id}
+                  messages={chatMessages}
+                  loading={chatLoading}
+                  error={chatError}
+                  connectionStatus={connectionStatus}
+                  onMessageSent={addChatMessage}
+                  onRetry={retryChat}
                 />
               </div>
 

@@ -9,6 +9,12 @@ import type {
   MatchSnapshot,
   LiveBallEvent,
 } from "../types/match";
+import { useLiveChat } from "./useLiveChat";
+
+import {
+  isChatEvent,
+  chatEventToMessage,
+} from "../utils/chat";
 
 const INACTIVITY_TIMEOUT_MS = 15_000;
 const WATCHDOG_INTERVAL_MS = 5_000;
@@ -31,6 +37,14 @@ export function useLiveMatch(matchId: string) {
 
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
+
+  const {
+    messages: chatMessages,
+    loading: chatLoading,
+    error: chatError,
+    addMessage: addChatMessage,
+    retry: retryChat,
+  } = useLiveChat(matchId, connectionStatus);
 
   useEffect(() => {
     let active = true;
@@ -343,6 +357,14 @@ export function useLiveMatch(matchId: string) {
             return;
           }
 
+          // Route chat separately from sequenced ball events.
+          if (message.type === "chat") {
+            if (isChatEvent(message) && message.matchId === matchId) {
+              addChatMessage(chatEventToMessage(message));
+            }
+            return;
+          }
+
           // Ignore unrelated control messages.
           if (message.type !== "ball") {
             return;
@@ -557,12 +579,17 @@ export function useLiveMatch(matchId: string) {
         socket.close();
       }
     };
-  }, [matchId]);
+  }, [matchId, addChatMessage]);
 
   return {
     match,
     loading,
     error,
     connectionStatus,
+    chatMessages,
+    chatLoading,
+    chatError,
+    addChatMessage,
+    retryChat,
   };
 }
