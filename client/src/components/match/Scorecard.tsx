@@ -17,7 +17,7 @@ import type {
 import {
   getTeamInitials,
 } from "../../utils/cricket";
-
+import InningsSummaryCard from "./InningsSummaryCard";
 interface ScorecardProps {
   match: MatchSnapshot;
 }
@@ -492,9 +492,21 @@ export default function Scorecard({
       </div>
 
       {/* Selected innings */}
-      {innings ? (
-        <InningsDetails innings={innings} />
-      ) : (
+      {/* Selected innings */}
+{innings ? (
+  <>
+    {innings.isComplete && (
+      <InningsSummaryCard
+        key={`${match.id}:${match.cycle}:${innings.innings}`}
+        matchId={match.id}
+        cycle={match.cycle}
+        innings={innings.innings}
+      />
+    )}
+
+    <InningsDetails innings={innings} />
+  </>
+) : (
         <div className="p-8 text-center">
           <p className="text-sm text-app-muted">
             Waiting for innings statistics...

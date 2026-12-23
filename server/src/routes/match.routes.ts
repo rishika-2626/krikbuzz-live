@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -29,6 +28,10 @@ import {
 } from "../controllers/ask.controller.js";
 
 import {
+  getInningsSummary,
+} from "../controllers/innings-summary.controller.js";
+
+import {
   requireAuth,
 } from "../middleware/auth.middleware.js";
 
@@ -44,7 +47,19 @@ import {
   askRateLimit,
 } from "../middleware/ask-rate-limit.middleware.js";
 
+import rateLimit from "express-rate-limit";
+
 const router = Router();
+
+const summaryRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many summary requests",
+  },
+});
 
 // Public endpoints
 
@@ -55,6 +70,12 @@ router.get("/:id/balls", getBalls);
 router.get("/:id/leaderboard", getLeaderboard);
 
 router.get("/:id/chat", getChatHistory);
+
+router.get(
+  "/:id/innings/:innings/summary",
+  summaryRateLimit,
+  getInningsSummary
+);
 
 // Fan endpoints
 
