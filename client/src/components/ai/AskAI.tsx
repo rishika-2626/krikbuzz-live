@@ -1,4 +1,3 @@
-
 import {
   useEffect,
   useRef,
@@ -14,6 +13,8 @@ import {
   AlertCircle,
   Trash2,
   ShieldCheck,
+  Mic,
+  MicOff,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
@@ -25,7 +26,9 @@ import type {
 } from "../../types/ai";
 
 import AuthModal from "../auth/AuthModal";
-
+import {
+  useSpeechRecognition,
+} from "../../hooks/useSpeechRecognition";
 interface AskAIProps {
   matchId: string;
   connectionStatus: string;
@@ -104,6 +107,18 @@ export default function AskAI({
     connected &&
     !submitting &&
     cooldownSeconds === 0;
+  const {
+    supported: voiceSupported,
+    listening,
+    error: voiceError,
+    startListening,
+    stopListening,
+  } = useSpeechRecognition({
+    enabled: canAsk,
+    onTranscript: (transcript) => {
+      setQuestion(transcript.slice(0, MAX_QUESTION_LENGTH));
+    },
+  });
 
   // Cancel pending requests when the
   // component is unmounted.
@@ -149,6 +164,7 @@ export default function AskAI({
 
     if (
       !canAsk ||
+      listening ||
       submittingRef.current ||
       !trimmed ||
       trimmed.length > MAX_QUESTION_LENGTH
@@ -356,6 +372,7 @@ export default function AskAI({
                 type="button"
                 disabled={
                   submitting ||
+                  listening ||
                   initializing ||
                   Boolean(user && !isFan)
                 }
@@ -571,8 +588,12 @@ export default function AskAI({
                 }}
                 rows={2}
                 maxLength={MAX_QUESTION_LENGTH}
-                disabled={submitting}
-                placeholder="Ask anything about this match..."
+                disabled={submitting || listening}
+                placeholder={
+                  listening
+                    ? "Listening to your question..."
+                    : "Ask anything about this match..."
+                }
                 aria-describedby="ai-question-hint"
                 className="min-w-0 flex-1
                   resize-none rounded-xl
@@ -584,10 +605,39 @@ export default function AskAI({
                   disabled:opacity-60"
               />
 
+              {voiceSupported && (
+                <button
+                  type="button"
+                  disabled={!canAsk && !listening}
+                  aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  aria-pressed={listening}
+                  title={listening ? "Stop listening" : "Ask using your voice"}
+                  onClick={() => {
+                    if (listening) {
+                      stopListening();
+                    } else {
+                      startListening();
+                    }
+                  }}
+                  className={`flex size-11 shrink-0 items-center justify-center
+                    rounded-xl border transition-colors disabled:opacity-40 ${
+                      listening
+                        ? "border-red-500/30 bg-red-500/10 text-app-danger"
+                        : "border-app-border bg-app-elevated text-app-muted hover:border-app-primary hover:text-app-primary"
+                    }`}
+                >
+                  {listening ? (
+                    <MicOff size={19} className="motion-safe:animate-pulse" aria-hidden="true" />
+                  ) : (
+                    <Mic size={19} aria-hidden="true" />
+                  )}
+                </button>
+              )}
+
               <button
                 type="submit"
                 disabled={
-                  !canAsk || !question.trim()
+                  !canAsk || listening || !question.trim()
                 }
                 aria-label="Ask question"
                 title="Ask question"
@@ -611,6 +661,26 @@ export default function AskAI({
                 )}
               </button>
             </div>
+
+            {listening && (
+              <div role="status" className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-app-danger">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />
+                Listening... Speak your question.
+              </div>
+            )}
+
+            {voiceError && (
+              <p role="status" className="text-xs leading-relaxed text-app-warning">
+                {voiceError}
+              </p>
+            )}
+
+            {voiceSupported && (
+              <p className="text-[11px] leading-relaxed text-app-muted">
+                Voice input uses your browser's speech recognition service.
+                Review the recognized text before submitting.
+              </p>
+            )}
 
             <div
               id="ai-question-hint"
