@@ -2,6 +2,10 @@
 import { useEffect, useState } from "react";
 
 import { fetchMatch } from "../services/match.service";
+import {
+  loadMatchSnapshot,
+  saveMatchSnapshot,
+} from "../services/offline-storage.service";
 import { createMatchSocketUrl } from "../utils/websocket";
 import { applyMatchUpdate } from "../utils/match-update";
 
@@ -31,6 +35,8 @@ export function useLiveMatch(matchId: string) {
     useState<MatchSnapshot | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [usingSavedSnapshot, setUsingSavedSnapshot] = useState(false);
 
   const [error, setError] =
     useState<string | null>(null);
@@ -48,6 +54,13 @@ export function useLiveMatch(matchId: string) {
 
   useEffect(() => {
     let active = true;
+    let authoritative = false;
+    setMatch(null);
+    setLoading(true);
+    setError(null);
+    setLastUpdatedAt(null);
+    setUsingSavedSnapshot(false);
+    setConnectionStatus("connecting");
     let socket: WebSocket | null = null;
 
     let lastMessageAt = Date.now();
@@ -107,6 +120,32 @@ export function useLiveMatch(matchId: string) {
 
       setMatch(snapshot);
       setError(null);
+      setUsingSavedSnapshot(false);
+      setLastUpdatedAt(Date.now());
+      // The simulation produces a snapshot approximately every two seconds.
+      // Storage failures must not interrupt live updates.
+      void saveMatchSnapshot(snapshot);
+    }
+
+    async function restoreSavedSnapshot() {
+      if (!active || authoritative || currentSnapshot) return;
+      const saved = await loadMatchSnapshot(matchId);
+      if (!active || authoritative || currentSnapshot) return;
+      if (
+        saved && saved.matchId === matchId &&
+        saved.snapshot?.id === matchId &&
+        Number.isSafeInteger(saved.snapshot.lastSeq) &&
+        saved.snapshot.lastSeq >= 0 &&
+        Array.isArray(saved.snapshot.innings) &&
+        Array.isArray(saved.snapshot.recentBalls)
+      ) {
+        currentSnapshot = saved.snapshot;
+        setMatch(saved.snapshot);
+        setLastUpdatedAt(saved.savedAt);
+        setUsingSavedSnapshot(true);
+        setError(null);
+        setLoading(false);
+      }
     }
 
     // --------------------------------------------------
@@ -471,7 +510,7 @@ export function useLiveMatch(matchId: string) {
     // --------------------------------------------------
 
     async function initialize() {
-      if (!active || offline || initializing || currentSnapshot) return;
+      if (!active || offline || initializing || authoritative) return;
       initializing = true;
 
       try {
@@ -482,7 +521,10 @@ export function useLiveMatch(matchId: string) {
 
         if (!active) return;
 
+        // Cached data is provisional. Always prefer the fresh server snapshot.
+        currentSnapshot = null;
         publishSnapshot(snapshot);
+        authoritative = true;
 
         lastSeq = snapshot.lastSeq;
         initialAttempts = 0;
@@ -493,11 +535,15 @@ export function useLiveMatch(matchId: string) {
       } catch (err: unknown) {
         if (!active) return;
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load match"
-        );
+        await restoreSavedSnapshot();
+        if (!active) return;
+        if (!currentSnapshot) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load match"
+          );
+        }
 
         setLoading(false);
         if (offline) return;
@@ -536,8 +582,11 @@ export function useLiveMatch(matchId: string) {
       staleSocket?.close();
       setConnectionStatus("disconnected");
       if (!currentSnapshot) {
-        setLoading(false);
-        setError("You are offline. Waiting for network connection.");
+        void restoreSavedSnapshot().then(() => {
+          if (!active || !offline || currentSnapshot) return;
+          setLoading(false);
+          setError("You are offline. No saved scorecard is available yet.");
+        });
       }
     }
 
@@ -547,11 +596,11 @@ export function useLiveMatch(matchId: string) {
       clearRetryTimers();
       reconnectAttempts = initialAttempts = 0;
       setConnectionStatus("reconnecting");
-      if (currentSnapshot) {
+      if (authoritative && currentSnapshot) {
         connect();
         if (needsRecovery()) void refreshSnapshot();
       } else {
-        setLoading(true);
+        if (!currentSnapshot) setLoading(true);
         void initialize();
       }
     }
@@ -600,7 +649,11 @@ export function useLiveMatch(matchId: string) {
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
     if (offline) handleOffline();
-    else void initialize();
+    else {
+      // Show saved data while the initial network request is pending.
+      void restoreSavedSnapshot();
+      void initialize();
+    }
 
     // --------------------------------------------------
     // Cleanup
@@ -640,6 +693,8 @@ export function useLiveMatch(matchId: string) {
     loading,
     error,
     connectionStatus,
+    lastUpdatedAt,
+    usingSavedSnapshot,
     chatMessages,
     chatLoading,
     chatError,

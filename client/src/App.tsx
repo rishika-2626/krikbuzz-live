@@ -1,4 +1,3 @@
-
 import { useLiveMatch } from "./hooks/useLiveMatch";
 
 import Header from "./components/layout/Header";
@@ -6,6 +5,8 @@ import Footer from "./components/layout/Footer";
 
 import LoadingState from "./components/ui/LoadingState";
 import ErrorState from "./components/ui/ErrorState";
+
+import OfflineBanner from "./components/common/OfflineBanner";
 
 import LiveScoreboard from "./components/match/LiveScoreboard";
 import CommentaryFeed from "./components/match/CommentaryFeed";
@@ -30,12 +31,23 @@ export default function App() {
     error,
     connectionStatus,
 
+    lastUpdatedAt,
+    usingSavedSnapshot,
+
     chatMessages,
     chatLoading,
     chatError,
     addChatMessage,
     retryChat,
   } = useLiveMatch("demo");
+
+  // A restored snapshot must not be treated
+  // as live until synchronization completes.
+  const effectiveConnectionStatus =
+    usingSavedSnapshot &&
+    connectionStatus === "connected"
+      ? "reconnecting"
+      : connectionStatus;
 
   return (
     <div className="flex min-h-screen flex-col bg-app-bg text-app-text">
@@ -51,7 +63,7 @@ export default function App() {
       </a>
 
       <Header
-        connectionStatus={connectionStatus}
+        connectionStatus={effectiveConnectionStatus}
       />
 
       <main
@@ -94,69 +106,97 @@ export default function App() {
 
         {match && (
           <div className="space-y-5">
-           <div id="live" className="scroll-mt-40">
-  <LiveScoreboard
-    match={match}
-    connectionStatus={connectionStatus}
-  />
-</div>
+            <OfflineBanner
+              lastUpdatedAt={lastUpdatedAt}
+              usingSavedSnapshot={usingSavedSnapshot}
+              connectionStatus={effectiveConnectionStatus}
+            />
+
+            <div id="live" className="scroll-mt-40">
+              <LiveScoreboard
+                match={match}
+                connectionStatus={effectiveConnectionStatus}
+              />
+            </div>
 
             {isAdmin && (
               <AdminPanel
                 key={`${match.id}:${user?.id}`}
                 match={match}
-                connectionStatus={connectionStatus}
+                connectionStatus={effectiveConnectionStatus}
               />
             )}
 
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
               <div className="min-w-0 space-y-5">
-                <div id="predictions" className="scroll-mt-40">
-                <PredictionCard
-                  match={match}
-                  connectionStatus={connectionStatus}
-                />
+                <div
+                  id="predictions"
+                  className="scroll-mt-40"
+                >
+                  <PredictionCard
+                    match={match}
+                    connectionStatus={effectiveConnectionStatus}
+                  />
                 </div>
-                <div id="commentary" className="scroll-mt-40">
-                <CommentaryFeed
-                  balls={match.recentBalls}
-                  connectionStatus={connectionStatus}
-                />
+
+                <div
+                  id="commentary"
+                  className="scroll-mt-40"
+                >
+                  <CommentaryFeed
+                    balls={match.recentBalls}
+                    connectionStatus={effectiveConnectionStatus}
+                  />
                 </div>
-                <div id="chat" className="scroll-mt-40">
-                <LiveChat
-                  key={`${match.id}:${user?.id ?? "guest"}`}
-                  matchId={match.id}
-                  messages={chatMessages}
-                  loading={chatLoading}
-                  error={chatError}
-                  connectionStatus={connectionStatus}
-                  onMessageSent={addChatMessage}
-                  onRetry={retryChat}
-                />
+
+                <div
+                  id="chat"
+                  className="scroll-mt-40"
+                >
+                  <LiveChat
+                    key={`${match.id}:${user?.id ?? "guest"}`}
+                    matchId={match.id}
+                    messages={chatMessages}
+                    loading={chatLoading}
+                    error={chatError}
+                    connectionStatus={effectiveConnectionStatus}
+                    onMessageSent={addChatMessage}
+                    onRetry={retryChat}
+                  />
                 </div>
               </div>
 
               <div className="min-w-0 space-y-5">
-                <div id="scorecard" className="scroll-mt-40">
-                <Scorecard
-                  key={`${match.id}-${match.cycle}`}
-                  match={match}
-                />
+                <div
+                  id="scorecard"
+                  className="scroll-mt-40"
+                >
+                  <Scorecard
+                    key={`${match.id}-${match.cycle}`}
+                    match={match}
+                  />
                 </div>
-                <div id="leaderboard" className="scroll-mt-40">
-                <Leaderboard
-                  key={match.id}
-                  match={match}
-                  connectionStatus={connectionStatus}
-                />
+
+                <div
+                  id="leaderboard"
+                  className="scroll-mt-40"
+                >
+                  <Leaderboard
+                    key={match.id}
+                    match={match}
+                    connectionStatus={effectiveConnectionStatus}
+                  />
                 </div>
-                <div id="ask-ai" className="scroll-mt-40">
-                <AskAI
-                  key={`${match.id}:${user?.id ?? "guest"}`}
-                  matchId={match.id}
-                  connectionStatus={connectionStatus}
-                />
+
+                <div
+                  id="ask-ai"
+                  className="scroll-mt-40"
+                >
+                  <AskAI
+                    key={`${match.id}:${user?.id ?? "guest"}`}
+                    matchId={match.id}
+                    connectionStatus={effectiveConnectionStatus}
+                  />
                 </div>
               </div>
             </div>
