@@ -143,7 +143,10 @@ AI assistance was used to:
 
 Verification included local builds, 144 automated tests, deterministic match reconstruction, local load testing and production load testing with 50 concurrent WebSocket clients.
 
-The final production benchmark achieved zero delivery loss, zero duplicates, zero sequence gaps and 99.8% sub-second post-commit delivery. The strict all-deliveries latency target was not fully satisfied.
+An early production benchmark achieved zero delivery loss, zero duplicates, zero sequence gaps and 99.8% sub-second post-commit delivery. The strict all-deliveries latency target was not fully satisfied at this stage.
+
+Subsequent optimizations and production regression
+benchmarks satisfied the latency and reliability targets.
 
 ## Day 2 — December 22, 2026
 
@@ -188,11 +191,15 @@ Average estimated end-to-end latency was 323.18 ms, P95 was 359 ms, and maximum 
 - Structural validation and keyword checks do not
   guarantee complete factual accuracy.
 
-  ### Day 2 — AI Chat Moderation
+### Day 2 — AI Chat Moderation
 
 AI assistance was used to design and implement structured chat moderation, response validation, sliding-window rate limiting, chat persistence, WebSocket broadcasting and automated tests.
 
-The moderation service uses Groq with the openai/gpt-oss-20b model. User messages are treated as untrusted data, and model responses are validated using Zod.
+The initial moderation service used Groq with the openai/gpt-oss-20b model for message classification.
+User messages were treated as untrusted data, and model responses were validated using Zod.
+
+This implementation was subsequently extended with local-first hybrid moderation to improve availability
+and reduce AI dependency..
 
 Six real moderation test cases were executed, covering positive reactions, sporting criticism, personal abuse, threats and prompt injection containing abuse. All six passed, with an average response latency of approximately 517 ms.
 
@@ -218,7 +225,7 @@ Developer verification:
 - Observed successful responses for all seven requests, with an average response time of approximately 642 ms.
 - Verified refusals for unavailable weather information, future deliveries and a prompt injection attempt.
 - Completed all seven local Q&A API smoke checks.
-- Executed the final production WebSocket benchmark with 50 concurrent clients.
+- Executed a production regression benchmark with 50 concurrent clients following AI Q&A deployment.
 - Verified receipt of all 1,500 expected deliveries without loss, duplication, sequence gaps or unexpected disconnections.
 - Recorded an average end-to-end latency of 333.2 ms and a maximum of 507 ms.
 
@@ -253,3 +260,228 @@ Known limitations include shared AI provider quotas, process-local rate limiting
 - Deterministic answers are preferred wherever authoritative match statistics are sufficient.
 - Zero-based over numbering is retained consistently across backend interfaces.
 - No database schema changes were required for these improvements.
+
+## December 23–24, 2026 — Additional Features and Finalization
+
+### AI-Assisted Development
+
+- Implemented completed innings summaries using
+  deterministically calculated cricket statistics.
+- Designed summary caching, response validation,
+  request deduplication and deterministic fallbacks.
+- Integrated browser speech recognition into the
+  AI match assistant.
+- Implemented Progressive Web App support.
+- Added IndexedDB persistence for public match snapshots.
+- Improved offline recovery and reconnection behavior.
+- Refined responsive layouts and theme accessibility.
+- Configured automated GitHub Actions CI.
+- Reviewed dependency vulnerabilities.
+- Updated project documentation.
+
+### Developer Verification
+
+- Verified completed innings summaries locally and
+  in the deployed application.
+- Tested microphone input and transcription.
+- Verified offline behavior and connection recovery.
+- Confirmed that Chrome offers PWA installation.
+- Tested frontend responsiveness and theme contrast.
+- Verified production builds and automated tests.
+- Confirmed successful GitHub Actions CI execution.
+
+### Design Decisions
+
+- Preserved the existing frontend layout after reviewing
+  alternative AI-assisted design suggestions.
+- Retained light and dark theme support.
+- Avoided introducing Redis or unnecessary distributed
+  infrastructure.
+- Prioritized reliability, accessibility and documentation
+  over additional feature expansion.
+
+## Final AI Architecture
+
+Krikbuzz Live uses a hybrid approach that combines
+deterministic cricket logic with Groq-powered AI features.
+
+The configured language model is openai/gpt-oss-20b.
+
+AI enhances the fan experience but is not responsible
+for maintaining authoritative match state, calculating
+scores, validating cricket rules or settling predictions.
+
+### AI Feature Overview
+
+| Feature | AI responsibility | Fallback |
+|---|---|---|
+| Commentary | Generate natural-language descriptions | Deterministic commentary |
+| Chat moderation | Classify borderline messages | Local decisions remain available; borderline messages fail closed |
+| Match Q&A | Answer non-deterministic questions | Refusal or service error |
+| Innings summaries | Select factual highlights | Deterministic highlights |
+
+Voice input uses browser speech recognition rather than
+the Groq language model.
+
+## Commentary Generation and Reuse
+
+AI commentary is generated before live simulation and
+stored alongside scripted deliveries.
+
+All 245 deliveries in the demo match have cached
+commentary.
+
+This approach:
+
+- Avoids AI requests during live delivery processing.
+- Reduces repeated token consumption.
+- Prevents AI latency from delaying score broadcasts.
+- Allows simulation to continue during AI outages.
+- Reuses commentary across repeated match cycles.
+
+A deterministic commentary generator provides a
+fallback when cached commentary is unavailable.
+
+Commentary generation supports dry runs, resumable
+batch processing and validated database imports.
+
+## Hybrid Chat Moderation
+
+The original AI-only moderation approach introduced
+an availability dependency on the external AI provider.
+
+The final implementation uses local-first moderation:
+
+- Locally accepted messages bypass AI.
+- Recognizable abusive messages are blocked locally.
+- Borderline messages are classified using Groq.
+
+If the AI provider fails, locally accepted messages
+remain available while borderline messages fail closed.
+
+This reduces latency, token usage and unnecessary
+external requests.
+
+Local moderation remains heuristic-based and may not
+detect every possible form of abuse.
+
+## Deterministic-First Match Assistant
+
+Common match questions are answered directly using
+authoritative cricket statistics.
+
+Examples include:
+
+- Current match score
+- Leading run scorer
+- Leading wicket taker
+- Required runs and chase information
+
+Other questions use a structured match context
+containing recorded deliveries and computed statistics.
+
+The model does not receive future scripted deliveries.
+
+### Hallucination Mitigation
+
+The following safeguards are implemented:
+
+1. Authoritative match context.
+2. Deterministic answers for supported questions.
+3. Structured system instructions.
+4. Separation of user questions from system instructions.
+5. JSON response validation.
+6. Numeric grounding checks.
+7. Standardized refusal for unsupported questions.
+
+Numeric grounding extracts numeric literals from generated answers, normalizes them and checks them against numerical values present in the authoritative match context.
+
+Answers containing unsupported numeric literals are rejected.
+
+This validation does not independently verify relationships between players and statistics, numbers written entirely in words, or every non-numerical factual claim.
+
+However, matching numeric values alone cannot prove that every statement is factually correct.
+
+For example, a valid score could still be attributed to the wrong player.
+
+Deterministic computation therefore remains the preferred approach for common statistical questions.
+
+## AI-Assisted Innings Summaries
+
+Completed innings summaries are generated from deterministically calculated cricket facts.
+
+The language model assists in selecting relevant highlights rather than calculating match statistics.
+
+Summary generation includes:
+
+- Completed innings validation
+- Historical cycle selection
+- Structured response validation
+- Response caching
+- Concurrent request deduplication
+- Deterministic fallback highlights
+
+The feature remains separate from the real-time
+simulation and WebSocket broadcast path.
+
+## Voice-Assisted Questions
+
+Browser speech recognition allows fans to dictate
+questions into the match assistant.
+
+Recognized text can be reviewed and edited before
+submission.
+
+Voice input does not bypass authentication,
+request validation, rate limiting or grounding checks.
+
+Microphone permission and browser support are required.
+The speech recognition provider may also depend on
+external services.
+
+Typed questions remain available as an alternative.
+
+## AI Cost and Availability Controls
+
+The application minimizes AI consumption through:
+
+- Pre-generated and cached commentary
+- Local-first chat moderation
+- Deterministic answers for common questions
+- Cached innings summaries
+- Per-user request rate limiting
+- Bounded output token limits
+- Configurable request timeouts
+- Disabled automatic provider retries
+
+The live cricket simulation does not depend on
+successful AI requests.
+
+## Responsible AI Development Disclosure
+
+ChatGPT was used during development to assist with:
+
+- Architecture planning and design discussions
+- Implementation suggestions and code generation
+- Cricket rule and scoring logic review
+- Database schema and migration guidance
+- WebSocket synchronization and recovery
+- AI prompt and response validation design
+- Unit and integration test development
+- Debugging TypeScript and runtime errors
+- Dependency vulnerability remediation
+- Frontend component development
+- Accessibility and responsive layout improvements
+- Deployment and CI configuration
+- Technical documentation
+
+The developer manually integrated the suggested code,
+ran local tests, investigated failures, made design
+decisions, verified deployed functionality and evaluated
+performance.
+
+AI-generated suggestions were treated as implementation
+assistance rather than automatically verified solutions.
+
+The developer remains responsible for understanding,
+maintaining and explaining the submitted implementation.

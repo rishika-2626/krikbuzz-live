@@ -404,6 +404,28 @@ These results demonstrate performance under the tested conditions and do not con
 
 ### Hybrid Chat Moderation
 
+Chat moderation uses a local-first approach to reduce
+latency and dependency on the external AI provider.
+
+Messages are classified locally into three categories:
+
+- SAFE: Accepted without an AI request.
+- BLOCK: Rejected immediately for recognizable abuse.
+- REVIEW: Sent to Groq for contextual moderation.
+
+If the AI provider is unavailable:
+
+- Locally accepted messages continue to work.
+- Locally blocked messages remain blocked.
+- Borderline messages requiring AI review fail closed.
+
+Accepted messages are persisted in PostgreSQL before
+being broadcast through the shared WebSocket connection.
+
+This improves availability and reduces AI token usage.
+Local moderation is heuristic-based and cannot guarantee
+detection of every form of abuse.
+
 Chat moderation uses a three-stage decision pipeline:
 
 - **SAFE:** Messages that do not trigger local moderation rules are accepted without an external AI request.
@@ -416,7 +438,31 @@ This reduces external API dependency, latency and token consumption.
 
 **Trade-off:** Local pattern matching cannot detect every form of abuse, contextual harassment or deliberate evasion. A locally accepted message is not guaranteed to be harmless. A production-scale implementation would require more comprehensive moderation.
 
-### Deterministic Match Q&A
+### Grounded AI Match Q&A
+
+The match assistant uses a deterministic-first architecture.
+
+1. Authenticate the fan and enforce per-user rate limits.
+2. Validate and normalize the submitted question.
+3. Build an authoritative match context from recorded
+   deliveries and computed cricket statistics.
+4. Attempt to answer supported questions deterministically.
+5. For other questions, send the structured context to Groq.
+6. Validate the AI response against the expected JSON format.
+7. Reject answers containing unsupported numeric values.
+8. Return the answer or a standardized refusal.
+
+Common questions, including the current score, leading
+run scorer, wicket leaders and chase requirements, can
+be answered without an external AI request.
+
+Future scripted deliveries are never provided to the model.
+
+Numeric grounding is an additional safeguard rather than
+a complete factual verification system. A supported number
+may still be associated with an incorrect player or statistic.
+Deterministic answers therefore provide stronger guarantees
+for supported questions.
 
 Common statistical questions are answered directly from the authoritative match snapshot, including:
 
@@ -457,3 +503,292 @@ The frontend converts an over index to a display number by adding one, while ret
 This convention is a documented implementation assumption pending clarification from the challenge organizers.
 
 Regression tests cover valid and invalid indices, prediction locking, next-over eligibility, innings transitions and the final T20 over.
+
+## Frontend Architecture
+
+The frontend is implemented using React, TypeScript,
+Vite and Tailwind CSS.
+
+The application is served by the Express backend in
+production, providing a single deployment origin for
+the frontend, REST API and WebSocket connection.
+
+### Component Organization
+
+The frontend separates presentation, state management,
+API communication and cricket-specific formatting.
+
+- Live scoreboard and chase status
+- Batting and bowling scorecards
+- Ball-by-ball commentary with filters
+- Over predictions
+- Automatically refreshed leaderboard
+- Real-time fan chat
+- Grounded AI match assistant
+- Role-protected administrative controls
+- Completed innings summaries
+- Light and dark themes
+
+The application supports responsive mobile and desktop
+layouts, keyboard navigation, accessible form controls,
+loading states, error states and empty states.
+
+### Shared WebSocket Connection
+
+A single WebSocket connection carries both live ball
+events and chat events.
+
+Ball events use monotonically increasing sequence numbers
+to detect duplicate or missing deliveries.
+
+Chat events are routed separately and do not advance
+the ball delivery sequence cursor.
+
+This avoids maintaining independent WebSocket
+connections for each real-time feature.
+
+### Client-Side State Synchronization
+
+The client initially retrieves an authoritative match
+snapshot through the REST API.
+
+Subsequent ball deliveries include compact match updates.
+
+The client applies consecutive updates locally rather
+than requesting a complete match snapshot after every ball.
+
+If an update cannot be applied safely, the client
+retrieves an authoritative snapshot and reconciles
+buffered updates.
+
+### Connection Recovery
+
+The client handles:
+
+- Unexpected WebSocket closure
+- Missing delivery sequences
+- Duplicate deliveries
+- Browser offline and online events
+- Silent connection failures
+- Server restarts
+- Temporary REST API failures
+
+Reconnection uses exponential backoff with a bounded
+maximum delay.
+
+A watchdog detects inactive WebSocket connections.
+
+The connection indicator informs fans whether the
+application is connected, reconnecting or disconnected.
+
+## Additional Features
+
+### Completed Innings Summaries
+
+Completed innings can be summarized through a
+cycle-specific REST endpoint.
+
+GET /api/matches/:id/innings/:innings/summary?cycle=:cycle
+
+Summary candidates are constructed deterministically from
+recorded scores and player statistics.
+
+AI assists in selecting relevant highlights rather than
+being responsible for calculating cricket statistics.
+
+The service supports:
+
+- Completed historical innings
+- Deterministic fallback highlights
+- Response caching
+- Bounded cache memory
+- Concurrent request deduplication
+- Input validation
+- AI provider failure recovery
+
+Summary generation is independent of the live delivery
+processing path.
+
+### Voice-Assisted Match Questions
+
+Fans can dictate questions using browser speech recognition.
+
+Recognized speech populates the existing question input.
+The fan can review or edit the question before submission.
+
+Voice questions use the same authenticated, rate-limited
+and grounded Q&A endpoint as typed questions.
+
+Browser support, microphone permission and speech
+recognition availability determine whether this feature
+can be used. Typed input remains available.
+
+### Progressive Web Application
+
+Krikbuzz Live supports installation as a Progressive Web App.
+
+A service worker caches application shell assets.
+
+Public match snapshots are stored locally using IndexedDB,
+allowing previously viewed match information to remain
+available when the network is unavailable.
+
+The application distinguishes cached match information
+from a live connection.
+
+When connectivity returns, the client synchronizes with
+the authoritative backend state.
+
+Offline prediction submissions, chat messages and AI
+questions are not queued for automatic submission.
+
+Authenticated API responses are not included in the
+public match snapshot cache.
+
+## Continuous Integration
+
+GitHub Actions provides automated verification of the
+application on repository changes.
+
+The CI pipeline includes:
+
+- Dependency installation using lockfiles
+- Node.js 22 environment setup
+- Isolated PostgreSQL 17 test database
+- Database migration verification
+- Prisma client generation
+- TypeScript compilation
+- Frontend production build
+- Backend unit tests
+- Backend integration tests
+- Production dependency vulnerability audits
+
+Integration tests require a local test database and
+include safeguards against accidental execution against
+the production database.
+
+The production database and deployment credentials are
+not required for the automated test pipeline.
+
+## Production Performance Validation
+
+### Production Regression Benchmark — December 22, 2026
+
+The deployed application was tested using 50 concurrent
+WebSocket clients over a 60-second measurement window.
+
+| Metric | Result |
+|---|---:|
+| Concurrent clients | 50 |
+| Deliveries per client | 30 |
+| Expected deliveries | 1,500 |
+| Received deliveries | 1,500 |
+| Missing deliveries | 0 |
+| Duplicate deliveries | 0 |
+| Sequence gaps | 0 |
+| Unexpected disconnects | 0 |
+| Errors | 0 |
+| Average payload | 1.16 KiB |
+| Average corrected E2E latency | 325.37 ms |
+| P50 corrected E2E latency | 320.5 ms |
+| P95 corrected E2E latency | 401.5 ms |
+| P99 corrected E2E latency | 415.5 ms |
+| Maximum corrected E2E latency | 549.5 ms |
+| Deliveries taking 1 second or longer | 0 |
+| Overall verdict | PASS |
+
+Clock synchronization was performed before and after
+the benchmark.
+
+The estimated initial clock uncertainty was 90.5 ms,
+with an observed clock offset difference of 1.5 ms
+between synchronization measurements.
+
+These results demonstrate reliable delivery under the
+measured workload. They do not represent a guarantee
+of identical performance at larger concurrency levels.
+
+This benchmark predates the final optional feature
+additions. A final regression benchmark should be
+recorded separately.
+
+### Frontend Quality Validation
+
+A local production-preview Lighthouse audit achieved:
+
+| Category | Score |
+|---|---:|
+| Performance | 99 |
+| Accessibility | 100 |
+| Best Practices | 100 |
+| SEO | 100 |
+
+Responsive layouts, mobile viewport overflow, theme
+contrast and WebSocket reconnection were also tested
+manually.
+
+Lighthouse results are environment-dependent and do not
+constitute a complete accessibility certification.
+
+## Scalability and Engineering Trade-offs
+
+The current deployment intentionally uses a single
+application instance to minimize operational complexity
+and infrastructure costs.
+
+### Expected Bottlenecks at 100,000 Concurrent Fans
+
+1. WebSocket connection capacity
+
+   Each connected fan consumes memory, connection state,
+   file descriptors and network resources.
+
+2. Broadcast fan-out
+
+   Every committed delivery must be distributed to all
+   subscribed clients.
+
+   With an average payload of approximately 1.16 KiB and
+   one delivery every two seconds, broadcasting to
+   100,000 fans would require approximately 475 Mbps of
+   outbound application payload bandwidth, excluding
+   protocol overhead.
+
+3. In-memory state
+
+   Live match state, rate limiters and certain response
+   caches are maintained within the application process.
+
+   Multiple application instances would require a
+   coordinated state and rate-limiting strategy.
+
+4. Database growth
+
+   Historical deliveries are persisted for replay.
+   Storage requirements increase as the simulation runs.
+
+5. External AI quotas
+
+   Concurrent AI questions and borderline moderation
+   requests can exhaust provider quotas.
+
+### Proposed Scaling Strategy
+
+A larger production deployment could introduce:
+
+- Multiple WebSocket gateway instances
+- A shared publish-subscribe mechanism
+- Distributed rate limiting
+- A dedicated simulation worker
+- Shared caching infrastructure
+- Database connection pooling
+- Historical delivery partitioning and archival
+- Monitoring and distributed tracing
+
+These are proposed improvements rather than implemented
+dependencies.
+
+Redis and distributed infrastructure were deliberately
+excluded from the current implementation because the
+measured workload does not require their operational
+complexity.
