@@ -28,7 +28,7 @@ jobs:
           POSTGRES_PASSWORD: krikbuzz_ci_password
           POSTGRES_DB: krikbuzz_dev
         ports:
-          - 5432:5432
+           - 5433:5432
         options: >-
           --health-cmd "pg_isready -U krikbuzz -d krikbuzz_test"
           --health-interval 5s
@@ -38,7 +38,7 @@ jobs:
     env:
       NODE_ENV: test
       CI: true
-      DATABASE_URL: postgresql://krikbuzz:krikbuzz_ci_password@localhost:5432/krikbuzz_dev?schema=public
+      DATABASE_URL: postgresql://krikbuzz:krikbuzz_ci_password@localhost:5433/krikbuzz_dev?schema=public
       JWT_SECRET: krikbuzz-ci-only-secret-not-for-production
       JWT_EXPIRES_IN: 7d
       CLIENT_URL: http://localhost:5173
