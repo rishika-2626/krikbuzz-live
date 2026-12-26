@@ -5,8 +5,8 @@ import "./index.css";
 
 import App from "./App";
 
-import { AuthProvider } from "./context/AuthContext";
-import { ThemeProvider } from "./context/ThemeContext";
+import { AuthProvider } from "./context/AuthProvider";
+import { ThemeProvider } from "./context/ThemeProvider";
 
 createRoot(
   document.getElementById("root")!

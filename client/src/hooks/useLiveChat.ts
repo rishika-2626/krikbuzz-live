@@ -1,4 +1,3 @@
-
 import {
   useState,
   useEffect,
@@ -33,6 +32,34 @@ export function useLiveChat(
   const [retryCount, setRetryCount] =
     useState(0);
 
+  const [previousRequest, setPreviousRequest] =
+    useState({
+      matchId,
+      connectionStatus,
+      retryCount,
+    });
+
+  // Reset state when the history request changes.
+  // Preserve existing messages during reconnection.
+  if (
+    previousRequest.matchId !== matchId ||
+    previousRequest.connectionStatus !== connectionStatus ||
+    previousRequest.retryCount !== retryCount
+  ) {
+    setPreviousRequest({
+      matchId,
+      connectionStatus,
+      retryCount,
+    });
+
+    if (previousRequest.matchId !== matchId) {
+      setMessages([]);
+    }
+
+    setLoading(true);
+    setError(null);
+  }
+
   const addMessage = useCallback(
     (message: ChatMessage) => {
       if (message.matchId !== matchId) {
@@ -54,19 +81,10 @@ export function useLiveChat(
   }, []);
 
   useEffect(() => {
-    setMessages([]);
-    setLoading(true);
-    setError(null);
-  }, [matchId]);
-
-  useEffect(() => {
     const controller =
       new AbortController();
 
     async function loadHistory() {
-      setLoading(true);
-      setError(null);
-
       try {
         const response =
           await fetchChatHistory(
@@ -78,9 +96,8 @@ export function useLiveChat(
           return;
         }
 
-        // Merge instead of replacing messages.
-        // A WebSocket message may have arrived
-        // while the request was in progress.
+        // Preserve messages received through
+        // WebSocket while loading history.
         setMessages((existing) =>
           mergeChatMessages(
             existing,

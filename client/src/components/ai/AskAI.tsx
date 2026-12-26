@@ -77,8 +77,7 @@ export default function AskAI({
   const [cooldownUntil, setCooldownUntil] =
     useState(0);
 
-  const [now, setNow] =
-    useState(Date.now());
+  const [now, setNow] = useState(0);
 
   const scrollRef =
     useRef<HTMLDivElement>(null);
@@ -139,23 +138,24 @@ export default function AskAI({
   }, [exchanges, pendingQuestion, error]);
 
   // Rate-limit countdown.
-  useEffect(() => {
-    if (cooldownUntil <= Date.now()) {
-      return;
+  // Rate-limit countdown.
+useEffect(() => {
+  if (cooldownUntil === 0) {
+    return;
+  }
+
+  const timer = setInterval(() => {
+    const timestamp = Date.now();
+
+    setNow(timestamp);
+
+    if (timestamp >= cooldownUntil) {
+      setCooldownUntil(0);
     }
+  }, 1000);
 
-    const timer = setInterval(() => {
-      const timestamp = Date.now();
-
-      setNow(timestamp);
-
-      if (timestamp >= cooldownUntil) {
-        setCooldownUntil(0);
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [cooldownUntil]);
+  return () => clearInterval(timer);
+}, [cooldownUntil]);
 
   async function askQuestion(
     rawQuestion: string

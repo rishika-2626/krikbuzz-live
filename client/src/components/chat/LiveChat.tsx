@@ -151,8 +151,7 @@ export default function LiveChat({
   const [cooldownUntil, setCooldownUntil] =
     useState(0);
 
-  const [now, setNow] =
-    useState(Date.now());
+  const [now, setNow] = useState(0);
 
   const scrollRef =
     useRef<HTMLDivElement>(null);
@@ -174,28 +173,25 @@ export default function LiveChat({
     !submitting &&
     cooldownSeconds === 0;
 
-  // Update the rate-limit countdown.
-  useEffect(() => {
-    if (cooldownUntil <= Date.now()) {
-      return;
-    }
+ // Update the rate-limit countdown and stop it
+// automatically when the cooldown expires.
+useEffect(() => {
+  if (cooldownUntil === 0) {
+    return;
+  }
 
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 250);
+  const timer = setInterval(() => {
+    const timestamp = Date.now();
 
-    return () => clearInterval(timer);
-  }, [cooldownUntil]);
+    setNow(timestamp);
 
-  // Stop the countdown timer once it expires.
-  useEffect(() => {
-    if (
-      cooldownUntil > 0 &&
-      now >= cooldownUntil
-    ) {
+    if (timestamp >= cooldownUntil) {
       setCooldownUntil(0);
     }
-  }, [now, cooldownUntil]);
+  }, 250);
+
+  return () => clearInterval(timer);
+}, [cooldownUntil]);
 
   function scrollToBottom() {
     const container = scrollRef.current;

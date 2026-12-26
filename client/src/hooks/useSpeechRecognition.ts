@@ -44,6 +44,10 @@ export function useSpeechRecognition({
 
   const [error, setError] =
     useState<string | null>(null);
+// Reset listening state when voice input is disabled.
+  if (!enabled && listening) {
+    setListening(false);
+  }
 
   const recognitionRef =
     useRef<KrikbuzzSpeechRecognition | null>(null);
@@ -62,26 +66,29 @@ export function useSpeechRecognition({
     transcriptCallbackRef.current = onTranscript;
   }, [onTranscript]);
 
-  const cancelListening = useCallback(() => {
-    const recognition = recognitionRef.current;
+  const abortRecognition = useCallback(() => {
+  const recognition = recognitionRef.current;
 
-    recognitionRef.current = null;
+  recognitionRef.current = null;
 
-    if (recognition) {
-      recognition.onstart = null;
-      recognition.onend = null;
-      recognition.onresult = null;
-      recognition.onerror = null;
+  if (recognition) {
+    recognition.onstart = null;
+    recognition.onend = null;
+    recognition.onresult = null;
+    recognition.onerror = null;
 
-      try {
-        recognition.abort();
-      } catch {
-        // Recognition may already have ended.
-      }
+    try {
+      recognition.abort();
+    } catch {
+      // Recognition may already have ended.
     }
+  }
+}, []);
 
-    setListening(false);
-  }, []);
+const cancelListening = useCallback(() => {
+  abortRecognition();
+  setListening(false);
+}, [abortRecognition]);
 
   const stopListening = useCallback(() => {
     try {
@@ -190,19 +197,19 @@ export function useSpeechRecognition({
     }
   }, [enabled, language, cancelListening]);
 
-  // Stop recognition if the user becomes ineligible.
-  useEffect(() => {
-    if (!enabled) {
-      cancelListening();
-    }
-  }, [enabled, cancelListening]);
+ // Stop recognition if the user becomes ineligible.
+useEffect(() => {
+  if (!enabled) {
+    abortRecognition();
+  }
+}, [enabled, abortRecognition]);
 
-  // Release microphone resources on unmount.
-  useEffect(() => {
-    return () => {
-      cancelListening();
-    };
-  }, [cancelListening]);
+// Release microphone resources on unmount.
+useEffect(() => {
+  return () => {
+    abortRecognition();
+  };
+}, [abortRecognition]);
 
   return {
     supported,

@@ -43,7 +43,19 @@ export function useLiveMatch(matchId: string) {
 
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
+const [previousMatchId, setPreviousMatchId] =
+  useState(matchId);
 
+// Reset displayed state only when the match changes.
+if (previousMatchId !== matchId) {
+  setPreviousMatchId(matchId);
+  setMatch(null);
+  setLoading(true);
+  setError(null);
+  setLastUpdatedAt(null);
+  setUsingSavedSnapshot(false);
+  setConnectionStatus("connecting");
+}
   const {
     messages: chatMessages,
     loading: chatLoading,
@@ -52,16 +64,11 @@ export function useLiveMatch(matchId: string) {
     retry: retryChat,
   } = useLiveChat(matchId, connectionStatus);
 
-  useEffect(() => {
-    let active = true;
-    let authoritative = false;
-    setMatch(null);
-    setLoading(true);
-    setError(null);
-    setLastUpdatedAt(null);
-    setUsingSavedSnapshot(false);
-    setConnectionStatus("connecting");
-    let socket: WebSocket | null = null;
+ useEffect(() => {
+  let active = true;
+  let authoritative = false;
+
+  let socket: WebSocket | null = null;
 
     let lastMessageAt = Date.now();
     let lastBallAt = Date.now();
@@ -647,13 +654,22 @@ export function useLiveMatch(matchId: string) {
     }, WATCHDOG_INTERVAL_MS);
 
     window.addEventListener("offline", handleOffline);
-    window.addEventListener("online", handleOnline);
-    if (offline) handleOffline();
-    else {
-      // Show saved data while the initial network request is pending.
-      void restoreSavedSnapshot();
-      void initialize();
-    }
+window.addEventListener("online", handleOnline);
+
+// Start synchronization after the effect has
+// registered its lifecycle listeners.
+queueMicrotask(() => {
+  if (!active) {
+    return;
+  }
+
+  if (offline) {
+    handleOffline();
+  } else {
+    void restoreSavedSnapshot();
+    void initialize();
+  }
+});
 
     // --------------------------------------------------
     // Cleanup
