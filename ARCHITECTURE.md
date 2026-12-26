@@ -792,3 +792,43 @@ Redis and distributed infrastructure were deliberately
 excluded from the current implementation because the
 measured workload does not require their operational
 complexity.
+
+### Final Production Benchmark — December 26, 2026
+
+The final deployed application was tested following
+completion of the frontend, AI bonus features, PWA
+support and React lifecycle improvements.
+
+| Metric | Result |
+|---|---:|
+| Concurrent clients | 50 |
+| Measurement window | 60 seconds |
+| Expected deliveries | 1500 |
+| Received deliveries | 1500 |
+| Delivery reliability | 100% |
+| Missing deliveries | 0 |
+| Duplicate deliveries | 0 |
+| Sequence gaps | 0 |
+| Unexpected disconnects | 0 |
+| Errors | 0 |
+| Missing timing metadata | 0 |
+| Average payload | 1.24 KiB |
+| Average corrected E2E latency | 344.54 ms |
+| P50 latency | 344 ms |
+| P95 latency | 418 ms |
+| P99 latency | 432 ms |
+| Maximum latency | 500 ms |
+| Average database transaction | 221.33 ms |
+| Average snapshot preparation | 0.13 ms |
+| Average post-commit latency | 123.21 ms |
+| Deliveries at or above 1000 ms | 0 |
+| Initial clock uncertainty | 82 ms |
+| Clock offset difference | 6 ms |
+| Overall verdict | PASS |
+
+All reliability, measurement validity and latency
+checks passed under the measured workload.
+
+These measurements demonstrate performance with
+50 concurrent WebSocket clients and do not imply
+equivalent performance at arbitrary concurrency.
